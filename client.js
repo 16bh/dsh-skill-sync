@@ -1035,7 +1035,7 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities',
           id: 'skill-sync-chip',
-          order: 20,
+          order: 1,
           locale: NS,
         }, Chip))
       },
