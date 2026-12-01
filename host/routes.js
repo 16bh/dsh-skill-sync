@@ -274,11 +274,19 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
       };
     }),
 
-    sync: async () => {
-      if (scheduler === null) return { ok: false, code: 'DISABLED', message: '同步调度器未启用' };
-      const result = await scheduler.runNow('manual');
-      return result ?? { ok: false, code: 'DISABLED', message: '自动拉取未启用' };
-    },
+    /**
+     * 手动同步：面板按钮 → POST /sync。走 withConfig 拿已校验配置，
+     * 与「自动拉取」开关无关；失败时带上 error 文案，面板照常抛错展示。
+     */
+    sync: () => withConfig(async (config) => {
+      if (scheduler === null || typeof scheduler.runManual !== 'function') {
+        return { ok: false, code: 'DISABLED', message: '同步调度器未启用', error: '当前宿主没有启用同步调度器' };
+      }
+      const result = await scheduler.runManual(config);
+      if (result.ok === true) return { ...result, ok: true };
+      const message = result.message ?? '同步失败';
+      return { ...result, ok: false, error: message };
+    }),
   };
 }
 
@@ -302,6 +310,10 @@ export function registerRoute(ctx, service) {
         }
         if (req.method === 'POST' && pathname === `${ROUTE}/apply`) {
           send(res, 200, await service.apply(await readJsonBody(req)));
+          return;
+        }
+        if (req.method === 'POST' && pathname === `${ROUTE}/sync`) {
+          send(res, 200, await service.sync());
           return;
         }
         if (req.method !== 'GET') {

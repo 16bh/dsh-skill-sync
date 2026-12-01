@@ -34,6 +34,13 @@ window.__ModuleLoader__.load({
         configSsotHint: '所有 skill 实体都放在这里，各 Agent 目录只是指向它的软链。支持 ~ 开头。',
         configRepo: 'Git 仓库地址',
         configRepoHint: '留空则沿用 Skills 目录里已有的 origin；填写后会先对齐本地远端再拉取。',
+        configAuto: '自动拉取',
+        configAutoHint: '开启后由 DSH 进程按间隔自动 git pull；关掉只是不定时拉，面板里仍可手动同步。',
+        configAutoToggle: '定时自动拉取',
+        configAutoOffState: '已关闭',
+        configInterval: '拉取间隔',
+        configIntervalUnit: '分钟',
+        configIntervalHint: '范围 30–1440 分钟；保存后立即生效，不用重启。',
         configAgents: '同步到哪些 Agent',
         configAgentsHint: '勾选即启用；取消勾选后该端不再参与同步，已有软链不会自动删除。',
         configAgentsMore: '后续新增的 Agent 会出现在这个列表里。',
@@ -105,6 +112,11 @@ window.__ModuleLoader__.load({
         freshFetchFailed: '联网检查失败（{error}），下面是上次缓存的结果',
         checkRemote: '检查更新',
         checking: '检查中…',
+        syncNow: '立即同步',
+        syncing: '同步中…',
+        syncedNotice: '已同步，拉到了新提交',
+        upToDateNotice: '已同步，本来就是最新',
+        syncHint: '落后时可以直接拉一次，用的是 --ff-only，工作树有改动会被拒绝。',
       },
       en: {
         label: 'Skill Sync',
@@ -123,6 +135,13 @@ window.__ModuleLoader__.load({
         configSsotHint: 'Every skill entity lives here; agent directories only link to it. ~ is allowed.',
         configRepo: 'Git remote',
         configRepoHint: 'Leave empty to keep the existing origin of the skills directory; when set, the local remote is aligned before pulling.',
+        configAuto: 'Auto pull',
+        configAutoHint: 'When on, the DSH process pulls on a schedule. Turning it off only stops the timer; the panel can still sync manually.',
+        configAutoToggle: 'Pull on a schedule',
+        configAutoOffState: 'off',
+        configInterval: 'Interval',
+        configIntervalUnit: 'min',
+        configIntervalHint: 'Between 30 and 1440 minutes. Takes effect right after saving, no restart needed.',
         configAgents: 'Agents to sync',
         configAgentsHint: 'Checked means enabled. Unchecking stops syncing that agent; existing links are not removed.',
         configAgentsMore: 'Agents added later will show up in this list.',
@@ -194,6 +213,11 @@ window.__ModuleLoader__.load({
         freshFetchFailed: 'Online check failed ({error}); showing the cached result',
         checkRemote: 'Check',
         checking: 'Checking…',
+        syncNow: 'Sync now',
+        syncing: 'Syncing…',
+        syncedNotice: 'Synced: new commits pulled',
+        upToDateNotice: 'Synced: already up to date',
+        syncHint: 'Pulls with --ff-only; a dirty working tree is refused instead of merged.',
       },
     }
 
@@ -290,9 +314,11 @@ window.__ModuleLoader__.load({
 .skss-primary:disabled{opacity:.5;cursor:default}
 .skss-fresh{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-1);font-size:11px;line-height:16px}
 .skss-fresh-top{display:flex;align-items:center;gap:8px}
+.skss-fresh-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
 .skss-fresh-btn{margin-left:auto;flex-shrink:0;padding:0 6px;height:18px;border-radius:4px;border:1px solid var(--dsw-alias-border-secondary);background:transparent;color:var(--dsw-alias-label-secondary);font-size:11px;cursor:pointer}
 .skss-fresh-btn:hover:not(:disabled){border-color:var(--dsw-alias-state-brand-primary);color:var(--dsw-alias-state-brand-primary)}
 .skss-fresh-btn:disabled{opacity:.5;cursor:default}
+.skss-fresh-btn[data-primary="true"]{border-color:var(--dsw-alias-state-brand-primary);color:var(--dsw-alias-state-brand-primary)}
 .skss-fresh[data-tone=warn]{border-left:2px solid var(--dsw-alias-state-warn-primary)}
 .skss-fresh[data-tone=success]{border-left:2px solid var(--dsw-alias-state-success-primary)}
 .skss-fresh-text{color:var(--dsw-alias-label-secondary)}
@@ -311,6 +337,9 @@ window.__ModuleLoader__.load({
 .skss-input:focus{outline:none;border-color:var(--dsw-alias-border-l1)}
 .skss-input:disabled{opacity:.6}
 .skss-agent-list{display:flex;flex-direction:column;gap:6px}
+.skss-inline-field{display:flex;align-items:center;gap:8px;margin-top:6px}
+.skss-inline-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.skss-input-num{width:88px}
 .skss-agent{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;font-size:12px;cursor:pointer}
 .skss-agent[data-on="true"]{border-color:var(--dsw-alias-border-l1)}
 .skss-agent-name{font-weight:600;color:var(--dsw-alias-label-primary);min-width:56px}
@@ -370,7 +399,7 @@ window.__ModuleLoader__.load({
     }
 
     function createStore() {
-      let snapshot = { phase: 'idle', data: null, error: '', errorKind: '', notice: null, busy: '', fetching: false }
+      let snapshot = { phase: 'idle', data: null, error: '', errorKind: '', notice: null, busy: '', fetching: false, syncing: false }
       const listeners = new Set()
       let timer = null
       let inFlight = false
@@ -412,6 +441,22 @@ window.__ModuleLoader__.load({
         } finally {
           remoteInFlight = false
         }
+      }
+
+      /**
+       * 手动同步：POST /sync 让 Host 立刻 pull 一次。
+       * 和「检查更新」的区别是它会真的拉代码，而不只是 fetch 比一下。
+       */
+      async function syncNow() {
+        if (snapshot.syncing) return
+        emit({ syncing: true, error: '', errorKind: '', notice: null })
+        try {
+          const outcome = await request('/sync', {})
+          emit({ syncing: false, notice: { kind: outcome.changed === true ? 'synced' : 'upToDate' } })
+        } catch (error) {
+          emit({ syncing: false, error: messageOf(error), errorKind: 'action' })
+        }
+        await refresh()
       }
 
       function start() {
@@ -466,7 +511,7 @@ window.__ModuleLoader__.load({
         void apply({ kind: 'links', confirm: true })
       }
 
-      return { subscribe, snapshot: () => snapshot, refresh, refreshRemote, applyIssue, applyAll }
+      return { subscribe, snapshot: () => snapshot, refresh, refreshRemote, syncNow, applyIssue, applyAll }
     }
 
     const store = createStore()
@@ -562,6 +607,8 @@ window.__ModuleLoader__.load({
     }
 
     function noticeText(notice) {
+      if (notice.kind === 'synced') return t('syncedNotice')
+      if (notice.kind === 'upToDate') return t('upToDateNotice')
       return notice.kind === 'noop'
         ? t('nothingToApply')
         : interpolate(t('applied'), { n: notice.count })
@@ -586,10 +633,12 @@ window.__ModuleLoader__.load({
       return { key: 'freshUpToDate', tone: 'success', vars: {} }
     }
 
-    function FreshnessBar({ git, sync, fetching, onCheck }) {
+    /** 只在确实落后时才出现「立即同步」：能拉就拉，不能拉的时候按钮没有意义。 */
+    function FreshnessBar({ git, sync, fetching, syncing, onCheck, onSync }) {
       const fresh = freshnessOf(git)
       if (fresh === null) return null
       const fetch = sync?.fetch ?? null
+      const canSync = git.needsPull === true && typeof onSync === 'function'
       const hint = fetch?.ok === true && fetch.fetchedAt
         ? interpolate(t('freshCheckedAt'), { value: fetch.fetchedAt })
         : (fetch?.ok === false
@@ -598,15 +647,26 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'skss-fresh', 'data-tone': fetch?.ok === false ? 'warn' : fresh.tone },
         h('div', { className: 'skss-fresh-top' },
           h('span', { className: 'skss-fresh-text' }, interpolate(t(fresh.key), fresh.vars)),
-          h('button', {
-            type: 'button',
-            className: 'skss-fresh-btn',
-            disabled: fetching,
-            onClick: () => { void onCheck() },
-          }, fetching ? t('checking') : t('checkRemote'))),
+          h('div', { className: 'skss-fresh-actions' },
+            canSync
+              ? h('button', {
+                  type: 'button',
+                  className: 'skss-fresh-btn',
+                  'data-primary': 'true',
+                  disabled: syncing || fetching,
+                  onClick: () => { void onSync() },
+                }, syncing ? t('syncing') : t('syncNow'))
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'skss-fresh-btn',
+              disabled: fetching || syncing,
+              onClick: () => { void onCheck() },
+            }, fetching ? t('checking') : t('checkRemote')))),
         git.lastCommit !== null && git.lastCommit !== undefined
           ? h('span', { className: 'skss-fresh-commit' }, `${git.lastCommit.short} · ${git.lastCommit.subject}`)
           : null,
+        canSync ? h('span', { className: 'skss-fresh-hint' }, t('syncHint')) : null,
         h('span', { className: 'skss-fresh-hint' }, hint))
     }
 
@@ -650,7 +710,14 @@ window.__ModuleLoader__.load({
             }, h(GearIcon))),
           tone === 'clean' && data !== null ? h('div', { className: 'skss-clean' }, t('allClean')) : null,
           h('div', { className: 'skss-meta' }, `${t('ssot')}: ${data?.ssot?.path || '-'} · ${interpolate(t('entityCount'), { n: data?.ssot?.skills || 0 })}`),
-          data === null ? null : h(FreshnessBar, { git: sync.git, sync, fetching: snapshot.fetching, onCheck: () => { void store.refreshRemote() } })),
+          data === null ? null : h(FreshnessBar, {
+            git: sync.git,
+            sync,
+            fetching: snapshot.fetching,
+            syncing: snapshot.syncing,
+            onCheck: () => { void store.refreshRemote() },
+            onSync: () => { void store.syncNow() },
+          })),
         ...notices,
         h('div', { className: 'skss-list-wrap' },
           h('div', { className: 'skss-list-title' }, `${t('issueList')} · ${issues.length}`),
@@ -773,6 +840,7 @@ window.__ModuleLoader__.load({
       const updateGit = (patch) => setDraft((current) => ({ ...(current || {}), git: { ...(current?.git || {}), ...patch } }))
 
       const enabledIds = new Set((draft?.hosts || []).map((host) => host.id))
+      const autoPull = draft?.git?.autoPullEnabled === true
 
       const toggleHost = (id, next) => {
         setDraft((current) => {
@@ -859,6 +927,36 @@ window.__ModuleLoader__.load({
             disabled: readOnly,
             onChange: (event) => updateGit({ remoteUrl: event.target.value }),
           })),
+
+        h('section', { className: 'skss-field-group' },
+          h('h3', { className: 'skss-field-title' }, t('configAuto')),
+          h('p', { className: 'skss-field-hint' }, t('configAutoHint')),
+          h('label', { className: 'skss-agent', 'data-on': autoPull ? 'true' : 'false' },
+            h('input', {
+              type: 'checkbox',
+              checked: autoPull,
+              disabled: readOnly,
+              onChange: (event) => updateGit({ autoPullEnabled: event.target.checked }),
+            }),
+            h('span', { className: 'skss-agent-name' }, t('configAutoToggle')),
+            h('span', { className: 'skss-agent-path' }, autoPull
+              ? interpolate(t('autoEnabled'), { n: draft?.git?.intervalMinutes ?? 60 })
+              : t('configAutoOffState'))),
+          h('div', { className: 'skss-inline-field' },
+            h('span', { className: 'skss-inline-label' }, t('configInterval')),
+            h('input', {
+              className: 'skss-input skss-input-num',
+              type: 'number',
+              min: 30,
+              max: 1440,
+              step: 1,
+              value: draft?.git?.intervalMinutes ?? 60,
+              disabled: readOnly || !autoPull,
+              onChange: (event) => updateGit({ intervalMinutes: event.target.value === '' ? undefined : Number(event.target.value) }),
+            }),
+            h('span', { className: 'skss-inline-label' }, t('configIntervalUnit'))),
+          h('p', { className: 'skss-field-hint' }, t('configIntervalHint'))),
+
         h('section', { className: 'skss-field-group' },
           h('h3', { className: 'skss-field-title' }, t('configAgents')),
           h('p', { className: 'skss-field-hint' }, t('configAgentsHint')),

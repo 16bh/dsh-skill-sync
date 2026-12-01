@@ -12,23 +12,42 @@ export const TICK_MS = 60_000;
 export function startSyncScheduler(ctx, { getConfig, logger }) {
   const state = { lastRun: null, running: false, timer: null };
 
+  const run = async (config, trigger) => {
+    const result = await syncOnce(config, { trigger });
+    state.lastRun = result;
+    if (result.ok === false && result.code !== 'LOCKED') {
+      logger?.warn?.(`[dsh-skill-sync] 拉取失败 ${result.code}: ${result.message ?? ''}`);
+    }
+    return result;
+  };
+
   const runNow = async (trigger) => {
     if (state.running) return state.lastRun;
+    const config = getConfig();
+    if (config === null || config.git.autoPullEnabled !== true) return null;
     state.running = true;
     try {
-      const config = getConfig();
-      if (config === null || config.git.autoPullEnabled !== true) {
-        return null;
-      }
-      const result = await syncOnce(config, { trigger });
-      state.lastRun = result;
-      if (result.ok === false && result.code !== 'LOCKED') {
-        logger?.warn?.(`[dsh-skill-sync] 拉取失败 ${result.code}: ${result.message ?? ''}`);
-      }
-      return result;
+      return await run(config, trigger);
     } catch (error) {
       logger?.warn?.(`[dsh-skill-sync] 拉取异常: ${error instanceof Error ? error.message : String(error)}`);
       return null;
+    } finally {
+      state.running = false;
+    }
+  };
+
+  /**
+   * 手动同步：人类在面板里点的按钮，不受 autoPullEnabled 影响 ——
+   * 那个开关只决定「定时器会不会自己拉」，不是「能不能拉」。
+   * 配置由调用方给（面板侧已校验过），这里只保留进程内并发互斥。
+   */
+  const runManual = async (config) => {
+    if (state.running) {
+      return { trigger: 'manual', ok: false, code: 'BUSY', message: '上一次同步还没结束，稍后再试', changed: false };
+    }
+    state.running = true;
+    try {
+      return await run(config, 'manual');
     } finally {
       state.running = false;
     }
@@ -57,6 +76,7 @@ export function startSyncScheduler(ctx, { getConfig, logger }) {
 
   return {
     runNow,
+    runManual,
     tick,
     get running() {
       return state.running;

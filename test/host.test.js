@@ -4,6 +4,7 @@ import test from 'node:test';
 import { existsSync } from 'node:fs';
 
 import { apply } from '../index.js';
+import { registerRoute, ROUTE } from '../host/routes.js';
 import { buildCleanFixture, buildMixedFixture } from './fixture.js';
 
 /** 最小 ctx 替身：只实现 tools.register 与 effect。 */
@@ -64,6 +65,39 @@ test('Host：adopt 预览需要 name 与 host', async () => {
   const missing = await tools[1].execute({ kind: 'adopt' });
   assert.ok(missing.summary.blocked > 0);
   assert.match(missing.page, /阻塞/);
+});
+
+test('Host：POST /sync 走手动同步，GET /sync 仍提示用 POST', async () => {
+  let handler = null;
+  const ctx = {
+    get: (name) => (name === 'webServer'
+      ? { register: (route) => { handler = route.handler; return () => {}; } }
+      : undefined),
+    effect: (fn) => fn(),
+  };
+  const calls = [];
+  const registered = registerRoute(ctx, {
+    sync: async () => {
+      calls.push('sync');
+      return { ok: true, changed: true, trigger: 'manual' };
+    },
+  });
+  assert.equal(registered, true);
+
+  const capture = () => {
+    const out = { status: 0, body: '' };
+    return { out, res: { writeHead: (status) => { out.status = status; }, end: (body) => { out.body = body; } } };
+  };
+
+  const posted = capture();
+  await handler({ method: 'POST', url: `${ROUTE}/sync` }, posted.res);
+  assert.equal(posted.out.status, 200);
+  assert.deepEqual(JSON.parse(posted.out.body), { ok: true, changed: true, trigger: 'manual' });
+
+  const got = capture();
+  await handler({ method: 'GET', url: `${ROUTE}/sync` }, got.res);
+  assert.deepEqual(JSON.parse(got.out.body), { error: 'use-post' });
+  assert.deepEqual(calls, ['sync']);
 });
 
 test('Host：配置无效时工具报错而不是静默', async () => {

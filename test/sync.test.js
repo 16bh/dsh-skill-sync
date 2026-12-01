@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 
+import { createPanelService } from '../host/routes.js';
+import { startSyncScheduler } from '../host/scheduler.js';
 import { validateConfig } from '../src/core/config.js';
 import { gitPull } from '../src/core/git.js';
 import { isDue, readSyncState, syncOnce, STATE_FILE } from '../src/core/sync.js';
@@ -114,6 +117,50 @@ test('syncOnce: 成功与失败都写 sync-state.json', async () => {
   assert.equal(state.lastAttempt.ok, false);
   assert.equal(state.lastSuccess.ok, true, '失败不应覆盖上次成功记录');
   assert.ok(STATE_FILE.length > 0);
+});
+
+function panelOf(config) {
+  const scheduler = startSyncScheduler({ effect: () => () => {} }, { getConfig: () => config, logger: null });
+  const service = createPanelService({
+    loadValidated: async () => ({ ok: true, errors: [], warnings: [], config }),
+    scheduler,
+    pluginConfig: { config },
+  });
+  return { scheduler, service };
+}
+
+test('面板手动同步：autoPullEnabled 关着也能立刻拉，定时器仍然不动', async () => {
+  const { other, clone, config } = await buildRemoteFixture();
+  pushFromOther(other, 'manual-one');
+  const validated = validateConfig({
+    ssot: { path: config.ssot.path, protected: config.ssot.protected },
+    hosts: config.hosts,
+    stateDir: config.stateDir,
+    git: { ...config.git, autoPullEnabled: false },
+  });
+  assert.deepEqual(validated.errors, []);
+  const { scheduler, service } = panelOf(validated.config);
+
+  assert.equal(await scheduler.runNow('timer'), null, '自动拉取关闭时定时器不该动手');
+
+  const result = await service.sync();
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.changed, true);
+  assert.equal(result.trigger, 'manual');
+  assert.equal(existsSync(path.join(clone, 'manual-one', 'SKILL.md')), true, '手动同步应真的拉到远端提交');
+});
+
+test('面板手动同步：工作树有改动时拒绝拉取并给出原因', async () => {
+  const { other, clone, config } = await buildRemoteFixture();
+  pushFromOther(other, 'manual-two');
+  await writeFile(path.join(clone, 'alpha', 'SKILL.md'), '# local edit\n');
+  const { service } = panelOf(config);
+
+  const result = await service.sync();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'DIRTY');
+  assert.match(result.error, /未提交改动/);
+  assert.equal(existsSync(path.join(clone, 'manual-two')), false, '脏工作树不能被拉取改动');
 });
 
 test('isDue: 未启用间隔内不拉，成功后等到下个间隔，失败按退避重试', async () => {
