@@ -1,0 +1,45 @@
+{
+  "ssot": {
+    "path": "~/skills",
+    "protected": [
+      ".git",
+      ".system",
+      ".claude",
+      ".DS_Store",
+      "AGENTS.md",
+      ".gitignore"
+    ]
+  },
+  "hosts": [
+    {
+      "id": "codex",
+      "label": "Codex",
+      "path": "~/.codex/skills",
+      "extraEntries": [
+        "_config"
+      ]
+    },
+    {
+      "id": "claude",
+      "label": "Claude Code",
+      "path": "~/.claude/skills",
+      "extraEntries": []
+    },
+    {
+      "id": "dsh",
+      "label": "DeepSeek Harness",
+      "path": "~/.dsh/skills",
+      "extraEntries": [
+        "_config"
+      ]
+    }
+  ],
+  "stateDir": "~/.local/state/dsh-skill-sync",
+  "git": {
+    "autoPullEnabled": false,
+    "intervalMinutes": 60,
+    "remote": "origin",
+    "branch": "auto",
+    "remoteUrl": ""
+  }
+}

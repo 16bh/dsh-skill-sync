@@ -1,0 +1,19 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tgz
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# 日志与临时文件
+*.log
+.tmp/
+
+# 内部设计记录，不随公开仓库发布（本地备份见 ~/Documents/Docs/dsh-skill-sync）
+docs/

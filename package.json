@@ -1,0 +1,60 @@
+{
+  "name": "dsh-skill-sync",
+  "version": "0.1.0",
+  "description": "把 skill 收成唯一实体，用软链分发到 Codex、Claude Code 与 DeepSeek Harness。",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./client": "./client.js"
+  },
+  "bin": {
+    "dsh-skill-sync": "./bin/skill-sync.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "bin",
+    "src",
+    "locale",
+    "icon.svg",
+    "config.example.json",
+    "client.js",
+    "scripts",
+    "assets",
+    "screenshots.json"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "test:ui": "node scripts/ui-check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ],
+      "platform": "web"
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/16bh/dsh-skill-sync.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "skills",
+    "symlink",
+    "sync"
+  ]
+}

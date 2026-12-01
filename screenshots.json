@@ -1,0 +1,12 @@
+{
+  "screenshots": [
+    {
+      "path": "assets/panel.png",
+      "caption": "右侧栏按「问题 → 处理方式」逐条列出，每条自带处理按钮"
+    },
+    {
+      "path": "assets/settings.png",
+      "caption": "齿轮进入设置：实体目录、git 远端、参与同步的 Agent 都可配"
+    }
+  ]
+}

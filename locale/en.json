@@ -1,0 +1,12 @@
+{
+	"meta": {
+		"title": "Skill Sync",
+		"description": "Treats one directory as the single copy of every skill, distributes it to Codex, Claude Code and DeepSeek Harness by symlink, and reports entity and per-host link counts with every difference."
+	},
+	"label": "Skill Sync",
+	"open": "Show skill sync status",
+	"title": "Skill Sync",
+	"loading": "Scanning…",
+	"error": "Scan failed",
+	"retry": "Retry"
+}

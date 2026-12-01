@@ -1,0 +1,12 @@
+{
+	"meta": {
+		"title": "Skill 同步",
+		"description": "把一处目录当作 skill 唯一实体，用软链分发到 Codex、Claude Code 与 DeepSeek Harness，并随时报出实体与各端软链的数量和差异。"
+	},
+	"label": "Skill 同步",
+	"open": "查看 skill 同步状态",
+	"title": "Skill 同步",
+	"loading": "正在扫描…",
+	"error": "扫描失败",
+	"retry": "重试"
+}
