@@ -1124,13 +1124,45 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 设置页出错时不让整栏白掉：把异常原样显示出来，给出「重试」。
+     * 侧边栏在 React 里没有宿主兜底，RenderError 没接住就会把后面的兄弟节点一起吞掉。
+     */
+    class SettingsError extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { message: '' }
+      }
+
+      static getDerivedStateFromError(error) {
+        return { message: String((error && error.message) || error) }
+      }
+
+      componentDidCatch(error) {
+        console.error('[dsh-skill-sync] 设置页渲染失败', error, error && error.stack)
+      }
+
+      render() {
+        if (this.state.message === '') return this.props.children
+        return h('div', { className: 'skss-settings' },
+          h('div', { className: 'skss-note', 'data-tone': 'error', role: 'alert' },
+            interpolate(t('failed'), { error: this.state.message })),
+          h('div', { className: 'skss-settings-footer' },
+            h('button', {
+              type: 'button',
+              className: 'skss-primary',
+              onClick: () => this.setState({ message: '' }),
+            }, t('configReload'))))
+      }
+    }
+
+    /**
      * 侧边栏根：在同一块右栏里切换「问题列表」和「设置」，不跳转宿主设置页，
      * 也不新开页面 —— 用户从这里改完配置直接回到列表看结果。
      */
     function SidebarBody() {
       const [view, setView] = useState('issues')
       return view === 'settings'
-        ? h(SettingsBody, { onBack: () => setView('issues'), ...(settingsPreview || {}) })
+        ? h(SettingsError, null, h(SettingsBody, { onBack: () => setView('issues'), ...(settingsPreview || {}) }))
         : h(Panel, { view, onNav: setView })
     }
 
