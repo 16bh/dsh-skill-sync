@@ -831,6 +831,8 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('')
       const [saving, setSaving] = useState(false)
       const [hostPaths, setHostPaths] = useState({})
+      // 宿主 id → 展示名。来自后端 knownHosts；缺省时退回 id 本身。
+      const [hostLabels, setHostLabels] = useState({})
       // 保存「哪些分组被折叠了」，默认全展开；刷新面板后回到全展开。
       const [collapsed, setCollapsed] = useState({})
 
@@ -838,8 +840,12 @@ window.__ModuleLoader__.load({
         setPhase('loading')
         setError('')
         if (initialConfig !== null) {
-          setDraft(initialConfig)
-          setHostPaths(Object.fromEntries((initialConfig.knownHosts || []).map((host) => [host.id, host.path])))
+          setDraft(initialConfig.config || initialConfig)
+          // 面板接口返回的是 { ok, config, knownHosts }；宿主直传原始配置时没有 config 一层。
+          const paths = Object.fromEntries((initialConfig.knownHosts || []).map((host) => [host.id, host.path]))
+          // 宿主标签也来自拦截器；缺了它会直接抛 TypeError，整页白屏。
+          setHostLabels({ ...Object.fromEntries((initialConfig.knownHosts || []).map((host) => [host.id, host.label || host.id])), ...paths })
+          setHostPaths(paths)
           setPhase('ready')
           return
         }
@@ -853,8 +859,13 @@ window.__ModuleLoader__.load({
             }
             setDraft(payload.config)
             const paths = {}
-            for (const host of payload.knownHosts || []) paths[host.id] = host.path
+            const labels = {}
+            for (const host of payload.knownHosts || []) {
+              paths[host.id] = host.path
+              labels[host.id] = host.label || host.id
+            }
             setHostPaths(paths)
+            setHostLabels(labels)
             setPhase('ready')
           })
           .catch((cause) => {
@@ -873,7 +884,6 @@ window.__ModuleLoader__.load({
       const ignoreList = Array.isArray(draft?.foreignLinkIgnore) ? draft.foreignLinkIgnore : []
       // 只允许挂在已启用的 Agent 上：没启用的一端本来就不扫描，写了也校验不过。
       const hostIds = (draft?.hosts || []).map((host) => host.id)
-      const hostLabels = Object.fromEntries(hostIds.map((id) => [id, id]))
 
       // 每条豁免就是一个「名字 + 作用于哪些宿主」；hosts 为空表示所有宿主。
       const updateIgnore = (index, patch) => setDraft((current) => {
@@ -953,7 +963,11 @@ window.__ModuleLoader__.load({
         className: 'skss-field-group skss-collapse',
         open: collapsed[key] !== true,
         // 事件回调里读不到 currentTarget，改用 target（summary 冒泡上来也行）。
-        onToggle: (event) => setCollapsed((current) => ({ ...(current || {}), [key]: !(event.target.open ?? false) })),
+        // 状态值没变就别 setState：details 的 open 一被重设就会补发 toggle，无条件写状态会自己喂自己。
+        onToggle: (event) => {
+          const next = !(event.target.open ?? false)
+          setCollapsed((current) => ((current || {})[key] === next ? current : { ...(current || {}), [key]: next }))
+        },
       },
       h('summary', { className: 'skss-field-title' }, title),
       hint === '' ? null : h('p', { className: 'skss-field-hint' }, hint),
