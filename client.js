@@ -26,6 +26,8 @@ window.__ModuleLoader__.load({
         panelTitle: 'Skill 同步',
         guideDescription: '查看并处理三端 Skill 链接问题',
         settingsSection: 'Skill 同步',
+        entrySettings: '打开设置',
+        entryDismiss: '收起这行提示',
         refresh: '刷新',
         scanning: '正在扫描…',
         failed: '读取失败：{error}',
@@ -139,6 +141,8 @@ window.__ModuleLoader__.load({
         panelTitle: 'Skill Sync',
         guideDescription: 'Review and fix Skill links across hosts',
         settingsSection: 'Skill Sync',
+        entrySettings: 'Open settings',
+        entryDismiss: 'Hide this hint',
         refresh: 'Refresh',
         scanning: 'Scanning…',
         failed: 'Read failed: {error}',
@@ -299,6 +303,13 @@ window.__ModuleLoader__.load({
 
     const CSS_NS = 'dsh-skill-sync/sidebar.css'
     const CSS = `
+.skss-shell{display:flex;flex-direction:column;height:100%;min-height:0}
+.skss-shell>.skss-root{flex:1 1 auto}
+.skss-entry{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin:10px 18px 0;padding:6px 8px 6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+.skss-entry-link{flex:1 1 auto;min-width:0;padding:0;border:0;background:none;font:inherit;font-size:12px;font-weight:600;text-align:left;color:var(--dsw-alias-brand-primary,#4a6cf7);cursor:pointer}
+.skss-entry-link:hover{text-decoration:underline}
+.skss-entry-close{flex:0 0 auto;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:none;color:var(--dsw-alias-label-tertiary);font-size:14px;line-height:20px;cursor:pointer}
+.skss-entry-close:hover{background:var(--dsw-alias-bg-layer-2)}
 .skss-root{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;padding:16px 18px 14px;gap:12px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:18px}
 .skss-header{flex:0 0 auto;display:flex;flex-direction:column;gap:7px}
 .skss-header-top{display:flex;align-items:flex-start;gap:10px}
@@ -852,6 +863,28 @@ window.__ModuleLoader__.load({
      * 这里的表单状态是本地草稿：只有点「保存」才写盘，改一半关掉不会污染现有配置。
      * 路径允许写 ~，保存时后端展开成绝对路径再回写，换台机器也能用。
      */
+    /**
+     * 侧边栏那份设置收在「右上角齿轮」后面，很多人找不到，所以每次打开面板在顶部放一行直达链接；
+     * collapsed 由本组件维护，点过一次就把这行收起来。
+     */
+    function SettingsEntry({ onOpen }) {
+      const [collapsed, setCollapsed] = useState(false)
+      if (collapsed) return null
+      return h('div', { className: 'skss-entry' },
+        h('button', {
+          type: 'button',
+          className: 'skss-entry-link',
+          onClick: () => { setCollapsed(true); onOpen() },
+        }, t('entrySettings')),
+        h('button', {
+          type: 'button',
+          className: 'skss-entry-close',
+          title: t('entryDismiss'),
+          'aria-label': t('entryDismiss'),
+          onClick: () => setCollapsed(true),
+        }, '×'))
+    }
+
     function SettingsBody({ onBack = () => {}, configUrl = CONFIG_URL, initialConfig = null }) {
       const [draft, setDraft] = useState(null)
       const [phase, setPhase] = useState('loading')
@@ -1189,9 +1222,13 @@ window.__ModuleLoader__.load({
      */
     function SidebarBody() {
       const [view, setView] = useState('issues')
-      return view === 'settings'
-        ? h(SettingsError, null, h(SettingsBody, { onBack: () => setView('issues'), ...(settingsPreview || {}) }))
-        : h(Panel, { view, onNav: setView })
+      if (view === 'settings') {
+        return h(SettingsError, null, h(SettingsBody, { onBack: () => setView('issues'), ...(settingsPreview || {}) }))
+      }
+      const key = `${view}-entry`
+      return h('div', { className: 'skss-shell' },
+        h(SettingsEntry, { key, onOpen: () => setView('settings') }),
+        h(Panel, { view, onNav: setView }))
     }
 
     return {
