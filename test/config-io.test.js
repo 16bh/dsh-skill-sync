@@ -85,6 +85,44 @@ test('配置接口：拒绝把 Agent 清空，也拒绝非法目录', async () =
   assert.equal(written.ssot.path, '~/skills');
 });
 
+test('配置接口：忽略外链名单可从界面保存，空行被丢弃，空 hosts 落盘时省略', async () => {
+  const file = await tempFile();
+  const service = serviceAt(file);
+
+  await service.configSave({
+    ssot: { path: '~/skills' },
+    hosts: [{ id: 'codex', label: 'Codex', path: '~/.codex/skills' }],
+    foreignLinkIgnore: [
+      { name: ' agent-autoloop ', hosts: ['codex'] },
+      { name: 'all-hosts', hosts: [] },
+      { name: '   ' },
+    ],
+  });
+
+  const written = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(written.foreignLinkIgnore, [
+    { name: 'agent-autoloop', hosts: ['codex'] },
+    { name: 'all-hosts' },
+  ]);
+
+  const again = await service.configRead();
+  assert.deepEqual(again.config.foreignLinkIgnore, written.foreignLinkIgnore);
+});
+
+test('配置接口：忽略名单里写了没启用的 Agent 会被拒绝', async () => {
+  const file = await tempFile();
+  const service = serviceAt(file);
+  await service.configSave({ ssot: { path: '~/skills' }, hosts: [{ id: 'codex', label: 'Codex', path: '~/.codex/skills' }] });
+  await assert.rejects(
+    () => service.configSave({
+      ssot: { path: '~/skills' },
+      hosts: [{ id: 'codex', label: 'Codex', path: '~/.codex/skills' }],
+      foreignLinkIgnore: [{ name: 'x', hosts: ['dsh'] }],
+    }),
+    (error) => error.code === 'INVALID_CONFIG',
+  );
+});
+
 test('配置接口：宿主内联配置只读', async () => {
   const loadValidated = async () => ({ ok: true, errors: [], config: defaultConfig() });
   const service = createPanelService({ loadValidated, pluginConfig: { config: { ssot: { path: '~/skills' } } } });

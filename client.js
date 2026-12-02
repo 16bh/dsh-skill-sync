@@ -44,6 +44,15 @@ window.__ModuleLoader__.load({
         configAgents: '同步到哪些 Agent',
         configAgentsHint: '勾选即启用；取消勾选后该端不再参与同步，已有软链不会自动删除。',
         configAgentsMore: '后续新增的 Agent 会出现在这个列表里。',
+        configIgnore: '忽略的外部链接',
+        configIgnoreHint: '给其他工具自己维护的 skill 链接放行，例如安装器建在宿主目录里的链接。命中的条目归入「已忽略」，不计提醒也不会被改动。只对外部链接生效，断链和同名冲突照常报告。',
+        configIgnoreName: '条目名',
+        configIgnoreHosts: '右边每行选一个 Agent；点 + 再加一行，选多个表示这几端都忽略。',
+        configIgnoreAllHosts: '所有 Agent',
+        configIgnoreEmpty: '没有需要忽略的外部链接',
+        configIgnoreAdd: '添加一条',
+        configIgnoreRemove: '删除',
+        configIgnoreAddHost: '再加一个 Agent',
         configSave: '保存',
         configSaving: '保存中…',
         configReload: '重新读取',
@@ -145,6 +154,15 @@ window.__ModuleLoader__.load({
         configAgents: 'Agents to sync',
         configAgentsHint: 'Checked means enabled. Unchecking stops syncing that agent; existing links are not removed.',
         configAgentsMore: 'Agents added later will show up in this list.',
+        configIgnore: 'Ignored external links',
+        configIgnoreHint: 'Allow links that other tools maintain themselves, such as skills a installer links into agent directories. Matched entries are marked ignored: no warning, never changed. Only external links are covered; broken links and name conflicts are still reported.',
+        configIgnoreName: 'Entry name',
+        configIgnoreHosts: 'Each row picks one agent; press + to add another row and ignore several agents.',
+        configIgnoreAllHosts: 'All agents',
+        configIgnoreEmpty: 'No external links are ignored',
+        configIgnoreAdd: 'Add one',
+        configIgnoreRemove: 'Delete',
+        configIgnoreAddHost: 'Add another agent',
         configSave: 'Save',
         configSaving: 'Saving…',
         configReload: 'Reload',
@@ -344,7 +362,8 @@ window.__ModuleLoader__.load({
 .skss-agent[data-on="true"]{border-color:var(--dsw-alias-border-l1)}
 .skss-agent-name{font-weight:600;color:var(--dsw-alias-label-primary);min-width:56px}
 .skss-agent-path{margin-left:auto;color:var(--dsw-alias-label-tertiary);font-size:11px;word-break:break-all}
-.skss-settings-footer{display:flex;gap:8px;align-items:center}
+.skss-ignore-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px}.skss-ignore-name{flex:1 1 100%;min-width:0;height:28px}.skss-ignore-hosts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+.skss-ignore-hosts .skss-input{flex:0 0 auto;width:auto;min-width:104px;height:28px;padding:0 6px}.skss-ignore-empty{font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary)}.skss-text-btn{flex:0 0 auto;padding:0 8px;height:24px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1;cursor:pointer}.skss-text-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.skss-text-btn:disabled{opacity:.6;cursor:default}.skss-settings-footer{display:flex;gap:8px;align-items:center}
 .skss-icon-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;line-height:1;cursor:pointer}
 .skss-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .skss-icon-btn:focus-visible{outline:2px solid var(--dsw-alias-border-l1);outline-offset:1px}
@@ -841,6 +860,46 @@ window.__ModuleLoader__.load({
 
       const enabledIds = new Set((draft?.hosts || []).map((host) => host.id))
       const autoPull = draft?.git?.autoPullEnabled === true
+      const ignoreList = Array.isArray(draft?.foreignLinkIgnore) ? draft.foreignLinkIgnore : []
+      // 只允许挂在已启用的 Agent 上：没启用的一端本来就不扫描，写了也校验不过。
+      const hostIds = (draft?.hosts || []).map((host) => host.id)
+      const hostLabels = Object.fromEntries(hostIds.map((id) => [id, id]))
+
+      // 每条豁免就是一个「名字 + 作用于哪些宿主」；hosts 为空表示所有宿主。
+      const updateIgnore = (index, patch) => setDraft((current) => {
+        const list = [...(Array.isArray(current?.foreignLinkIgnore) ? current.foreignLinkIgnore : [])]
+        list[index] = { ...(list[index] || { name: '' }), ...patch }
+        return { ...(current || {}), foreignLinkIgnore: list }
+      })
+      const addIgnore = () => setDraft((current) => ({
+        ...(current || {}),
+        foreignLinkIgnore: [...(Array.isArray(current?.foreignLinkIgnore) ? current.foreignLinkIgnore : []), { name: '', hosts: [] }],
+      }))
+      const removeIgnore = (index) => setDraft((current) => ({
+        ...(current || {}),
+        foreignLinkIgnore: (Array.isArray(current?.foreignLinkIgnore) ? current.foreignLinkIgnore : []).filter((_, i) => i !== index),
+      }))
+      // 选「所有 Agent」时给每个已启用的一端各留一行，等价于把它们逐个勾上；只勾某一个就再把它改回「所有 Agent」。
+      const setIgnoreSlot = (index, slot, hostId) => {
+        const hosts = Array.isArray(ignoreList[index]?.hosts) ? ignoreList[index].hosts : []
+        const next = [...hosts]
+        next[slot] = hostId
+        const compact = next.filter((id) => id !== '__all__')
+        updateIgnore(index, { hosts: compact.length === hostIds.length && hostIds.every((id) => compact.includes(id)) ? [] : compact })
+      }
+      const slotsCount = (entry) => {
+        const hosts = Array.isArray(entry?.hosts) ? entry.hosts : []
+        return hosts.length === 0 ? 1 : hosts.length
+      }
+      const addIgnoreSlot = (index) => {
+        const hosts = Array.isArray(ignoreList[index]?.hosts) ? ignoreList[index].hosts : []
+        const free = hostIds.find((id) => !hosts.includes(id))
+        updateIgnore(index, { hosts: [...hosts, free || hostIds[0]] })
+      }
+      const removeIgnoreSlot = (index, slot) => {
+        const hosts = Array.isArray(ignoreList[index]?.hosts) ? ignoreList[index].hosts : []
+        updateIgnore(index, { hosts: hosts.filter((_, i) => i !== slot) })
+      }
 
       const toggleHost = (id, next) => {
         setDraft((current) => {
@@ -976,6 +1035,62 @@ window.__ModuleLoader__.load({
             })),
           h('p', { className: 'skss-field-hint' }, t('configAgentsMore'))),
 
+        h('section', { className: 'skss-field-group' },
+          h('h3', { className: 'skss-field-title' }, t('configIgnore')),
+          h('p', { className: 'skss-field-hint' }, t('configIgnoreHint')),
+          ignoreList.length === 0 ? null : h('p', { className: 'skss-field-hint' }, t('configIgnoreHosts')),
+          ignoreList.length === 0
+            ? h('p', { className: 'skss-ignore-empty' }, t('configIgnoreEmpty'))
+            : h('div', { className: 'skss-agent-list' }, ignoreList.map((entry, index) => h('div', { key: index, className: 'skss-ignore-row' },
+              h('input', {
+                className: 'skss-input skss-ignore-name',
+                type: 'text',
+                value: entry?.name || '',
+                placeholder: t('configIgnoreName'),
+                'aria-label': t('configIgnoreName'),
+                disabled: readOnly,
+                onChange: (event) => updateIgnore(index, { name: event.target.value }),
+              }),
+              h('div', { className: 'skss-ignore-hosts' },
+                (() => {
+                  const slots = (entry?.hosts || []).length === 0 ? ['__all__'] : entry.hosts
+                  return slots.map((slotId, slot) => h('select', {
+                    key: slot,
+                    className: 'skss-input',
+                    disabled: readOnly,
+                    value: slotId,
+                    onChange: (event) => setIgnoreSlot(index, slot, event.target.value),
+                  },
+                  h('option', { value: '__all__' }, t('configIgnoreAllHosts')),
+                  hostIds.map((id) => h('option', { key: id, value: id }, hostLabels[id] || id))))
+                })(),
+                slotsCount(ignoreList[index]) < hostIds.length
+                  ? h('button', {
+                    type: 'button',
+                    className: 'skss-text-btn',
+                    disabled: readOnly || hostIds.length === 0,
+                    title: t('configIgnoreAddHost'),
+                    onClick: () => addIgnoreSlot(index),
+                  }, '+')
+                  : null,
+                (ignoreList[index]?.hosts || []).length > 1
+                  ? h('button', {
+                    type: 'button',
+                    className: 'skss-text-btn',
+                    disabled: readOnly,
+                    title: t('configIgnoreRemove'),
+                    onClick: () => removeIgnoreSlot(index, (ignoreList[index]?.hosts || []).length - 1),
+                  }, '−')
+                  : null),
+              h('button', {
+                type: 'button',
+                className: 'skss-text-btn',
+                disabled: readOnly,
+                title: t('configIgnoreRemove'),
+                onClick: () => removeIgnore(index),
+              }, t('configIgnoreRemove'))))),
+          h('div', { className: 'skss-inline-field' },
+            h('button', { type: 'button', className: 'skss-text-btn', disabled: readOnly, onClick: addIgnore }, t('configIgnoreAdd')))),
         h('div', { className: 'skss-settings-footer' },
           h('button', { type: 'button', className: 'skss-primary', disabled: readOnly || saving, onClick: save },
             saving ? t('configSaving') : t('configSave')),

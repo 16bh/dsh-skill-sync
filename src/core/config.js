@@ -242,10 +242,12 @@ export function toConfigFile(config) {
       extraEntries: [...(host.extraEntries ?? [])],
     })),
     stateDir: tilde(config.stateDir),
-    foreignLinkIgnore: (config.foreignLinkIgnore ?? []).map((entry) => ({
-      name: entry.name,
-      hosts: [...(entry.hosts ?? [])],
-    })),
+    // hosts 为空等于「所有宿主」，落盘时不写出这个键，保持「省略即全部」的语义。
+    foreignLinkIgnore: (config.foreignLinkIgnore ?? []).map((entry) => (
+      entry.hosts === null || entry.hosts === undefined || entry.hosts.length === 0
+        ? { name: entry.name }
+        : { name: entry.name, hosts: [...entry.hosts] }
+    )),
     git: {
       autoPullEnabled: config.git?.autoPullEnabled === true,
       intervalMinutes: config.git?.intervalMinutes ?? 60,

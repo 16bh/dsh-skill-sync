@@ -143,6 +143,12 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
       throw Object.assign(new Error('至少要保留一个 Agent，否则没有可同步的目标'), { code: 'BAD_REQUEST' });
     }
     const merged = { ...defaultConfig(), ...input, ssot: { ...defaultConfig().ssot, ...(input.ssot ?? {}) }, git: { ...defaultConfig().git, ...(input.git ?? {}) } };
+    // 界面上的空行是编辑中的残留，不该把整份配置卡成不合法：名字为空的直接丢弃。
+    if (Array.isArray(merged.foreignLinkIgnore)) {
+      merged.foreignLinkIgnore = merged.foreignLinkIgnore
+        .filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.name === 'string' && entry.name.trim() !== '')
+        .map((entry) => ({ ...entry, name: entry.name.trim() }));
+    }
     const validated = validateConfig(merged);
     if (!validated.ok) throw Object.assign(new Error(`配置无效: ${validated.errors.join('; ')}`), { code: 'INVALID_CONFIG' });
     await saveConfigFile(file, validated.config);
