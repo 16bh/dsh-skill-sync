@@ -25,6 +25,7 @@ window.__ModuleLoader__.load({
         chipTitle: '查看 Skill 同步状态',
         panelTitle: 'Skill 同步',
         guideDescription: '查看并处理三端 Skill 链接问题',
+        settingsSection: 'Skill 同步',
         refresh: '刷新',
         scanning: '正在扫描…',
         failed: '读取失败：{error}',
@@ -137,6 +138,7 @@ window.__ModuleLoader__.load({
         chipTitle: 'View Skill Sync status',
         panelTitle: 'Skill Sync',
         guideDescription: 'Review and fix Skill links across hosts',
+        settingsSection: 'Skill Sync',
         refresh: 'Refresh',
         scanning: 'Scanning…',
         failed: 'Read failed: {error}',
@@ -1230,6 +1232,19 @@ window.__ModuleLoader__.load({
           key: TAB_ID,
           locale: NS,
         }, SidebarBody)), 'dsh-skill-sync: sidebar tab body')
+
+        /**
+         * 设置页分节：侧边栏那份设置只能从「打开右侧栏 → 齿轮」进，很多人根本找不到，
+         * 所以同时在宿主设置页挂一节，两处共用同一个 SettingsBody。
+         * 只提供 onBack（回问题列表）时，回退动作改为打开右侧栏。
+         */
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: TAB_ID,
+          order: 40,
+          label: () => t('settingsSection'),
+          locale: NS,
+        }, () => h(SettingsError, null, h(SettingsBody, { initialConfig: null, onBack: openSidebar }))))
 
         ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities',
