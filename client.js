@@ -382,6 +382,9 @@ window.__ModuleLoader__.load({
 .skss-agent-name{font-weight:600;color:var(--dsw-alias-label-primary);min-width:56px}
 .skss-agent-path{margin-left:auto;color:var(--dsw-alias-label-tertiary);font-size:11px;word-break:break-all}
 .skss-collapse{display:block}.skss-collapse>summary{cursor:pointer;display:flex;align-items:center;gap:6px;list-style:none}.skss-collapse>summary::-webkit-details-marker{display:none}.skss-collapse>summary::before{content:'▸';display:inline-block;width:10px;font-size:10px;color:var(--dsw-alias-label-tertiary);transition:transform .12s}.skss-collapse[open]>summary::before{transform:rotate(90deg)}.skss-collapse>summary:focus-visible{outline:2px solid var(--dsw-alias-border-l1);outline-offset:2px;border-radius:4px}.skss-ignore-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px}.skss-ignore-name{flex:1 1 100%;min-width:0;height:28px}.skss-ignore-hosts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+.skss-add-btn{flex:0 0 auto;height:28px;padding:0 12px;border:1px dashed var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:600;line-height:1;cursor:pointer}
+.skss-add-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.skss-add-btn:disabled{opacity:.6;cursor:default}
 .skss-ignore-hosts .skss-input{flex:0 0 auto;width:auto;min-width:104px;height:28px;padding:0 6px}.skss-ignore-empty{font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary)}.skss-text-btn{flex:0 0 auto;padding:0 8px;height:24px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1;cursor:pointer}.skss-text-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.skss-text-btn:disabled{opacity:.6;cursor:default}.skss-settings-footer{display:flex;gap:8px;align-items:center}
 .skss-icon-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;line-height:1;cursor:pointer}
 .skss-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
@@ -1125,6 +1128,15 @@ window.__ModuleLoader__.load({
           h('p', { className: 'skss-field-hint' }, t('configAgentsMore'))),
 
         group('ignore', t('configIgnore'), t('configIgnoreHint'),
+          // 输入控件必须排在说明文字之前：面板列表区高而窄，说明一长，控件就被推到可视区外，
+          // 看起来像「这一段只有说明、什么都不能填」。
+          h('div', { className: 'skss-inline-field' },
+            h('button', {
+              type: 'button',
+              className: 'skss-add-btn',
+              disabled: readOnly,
+              onClick: addIgnore,
+            }, `+ ${t('configIgnoreAdd')}`)),
           ignoreList.length === 0 ? null : h('p', { className: 'skss-field-hint' }, t('configIgnoreHosts')),
           ignoreList.length === 0
             ? h('p', { className: 'skss-ignore-empty' }, t('configIgnoreEmpty'))
@@ -1176,8 +1188,8 @@ window.__ModuleLoader__.load({
                 title: t('configIgnoreRemove'),
                 onClick: () => removeIgnore(index),
               }, t('configIgnoreRemove'))))),
-          h('div', { className: 'skss-inline-field' },
-            h('button', { type: 'button', className: 'skss-text-btn', disabled: readOnly, onClick: addIgnore }, t('configIgnoreAdd')))),
+          ignoreList.length === 0 ? null : h('div', { className: 'skss-inline-field' },
+            h('button', { type: 'button', className: 'skss-add-btn', disabled: readOnly, onClick: addIgnore }, `+ ${t('configIgnoreAdd')}`))),
         h('div', { className: 'skss-settings-footer' },
           h('button', { type: 'button', className: 'skss-primary', disabled: readOnly || saving, onClick: save },
             saving ? t('configSaving') : t('configSave')),
