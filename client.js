@@ -71,6 +71,8 @@ window.__ModuleLoader__.load({
         entityCount: '{n} 个实体',
         issueList: '问题列表',
         noIssues: '当前没有需要处理的问题',
+        ignoredLine: '已忽略 {n} 条：{names}',
+        ignoredNone: '已忽略 0 条',
         host: '宿主：{host}',
         applyAll: '一键全部修复',
         applying: '处理中…',
@@ -181,6 +183,8 @@ window.__ModuleLoader__.load({
         entityCount: '{n} entities',
         issueList: 'Issues',
         noIssues: 'No issues need attention',
+        ignoredLine: 'Ignored {n}: {names}',
+        ignoredNone: 'Nothing ignored',
         host: 'Host: {host}',
         applyAll: 'Fix all issues',
         applying: 'Working…',
@@ -310,7 +314,7 @@ window.__ModuleLoader__.load({
 .skss-note[data-tone=error]{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
 .skss-note[data-tone=success]{border-color:var(--dsw-alias-state-success-primary);color:var(--dsw-alias-state-success-primary)}
 .skss-list-wrap{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:6px}
-.skss-list-title{flex:0 0 auto;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.skss-list-title{flex:0 0 auto;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}.skss-ignored-line{flex:0 0 auto;margin-top:-2px;font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary)}
 .skss-list{flex:1 1 auto;min-height:0;overflow:auto;padding-right:2px}
 .skss-empty{padding:18px 0;color:var(--dsw-alias-label-tertiary);font-size:12px}
 .skss-issue{display:flex;align-items:center;gap:10px;min-width:0;margin-bottom:7px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
@@ -553,6 +557,27 @@ window.__ModuleLoader__.load({
       return locale === 'en' ? (CATEGORY_LABEL_EN[category] || category) : (CATEGORY_LABEL[category] || category)
     }
 
+    /**
+     * 「已忽略 N 条：a、b」——只读展示，让人能确认外链白名单真的命中了。
+     * 同一条链在多个宿主命中时合并成一条，避免重复念名字。
+     */
+    function ignoredText(data) {
+      if (!data || !Array.isArray(data.hosts)) return ''
+      const names = new Set()
+      let total = 0
+      for (const host of data.hosts) {
+        const list = Array.isArray(host.ignored) ? host.ignored : []
+        for (const item of list) {
+          total += 1
+          if (item && item.name) names.add(item.name)
+        }
+      }
+      if (total === 0) return t('ignoredNone')
+      const shown = [...names].slice(0, 6).join('、')
+      const more = names.size > 6 ? ` 等 ${names.size} 个` : ''
+      return interpolate(t('ignoredLine'), { n: total, names: `${shown}${more}` })
+    }
+
     function severityOf(category) {
       return HIGH_CATEGORIES.has(category) ? 'high' : 'warn'
     }
@@ -742,6 +767,7 @@ window.__ModuleLoader__.load({
         ...notices,
         h('div', { className: 'skss-list-wrap' },
           h('div', { className: 'skss-list-title' }, `${t('issueList')} · ${issues.length}`),
+          ignoredText(data) === '' ? null : h('div', { className: 'skss-ignored-line' }, ignoredText(data)),
           h('div', { className: 'skss-list' },
             snapshot.phase === 'error' && issues.length === 0
               ? h('div', { className: 'skss-empty' }, interpolate(t('failed'), { error: snapshot.error }))
