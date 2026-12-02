@@ -1038,20 +1038,28 @@ window.__ModuleLoader__.load({
 
       const readOnly = draft === null || draft.editable === false
       // 分段渲染：日常只用其中一两段，展开状态记在本组件里，保存时会保留。
-      const group = (key, title, hint, body) => h('details', {
-        key,
-        className: 'skss-field-group skss-collapse',
-        open: collapsed[key] !== true,
-        // 事件回调里读不到 currentTarget，改用 target（summary 冒泡上来也行）。
-        // 状态值没变就别 setState：details 的 open 一被重设就会补发 toggle，无条件写状态会自己喂自己。
-        onToggle: (event) => {
-          const next = !(event.target.open ?? false)
-          setCollapsed((current) => ((current || {})[key] === next ? current : { ...(current || {}), [key]: next }))
+      // body 是内容节点数组，按顺序铺在标题下面。
+      // options.hintAfter：说明文字排到内容之后。列表区高而窄，长说明会把控件挤出可视区，
+      // 长说明的分组用它让控件先出现。
+      const group = (key, title, hint, body, options) => {
+        const hintNode = hint === '' ? null : h('p', { className: 'skss-field-hint' }, hint)
+        const hintAfter = (options || {}).hintAfter === true
+        return h('details', {
+          key,
+          className: 'skss-field-group skss-collapse',
+          open: collapsed[key] !== true,
+          // 事件回调里读不到 currentTarget，改用 target（summary 冒泡上来也行）。
+          // 状态值没变就别 setState：details 的 open 一被重设就会补发 toggle，无条件写状态会自己喂自己。
+          onToggle: (event) => {
+            const next = !(event.target.open ?? false)
+            setCollapsed((current) => ((current || {})[key] === next ? current : { ...(current || {}), [key]: next }))
+          },
         },
-      },
-      h('summary', { className: 'skss-field-title' }, title),
-      hint === '' ? null : h('p', { className: 'skss-field-hint' }, hint),
-      body)
+        h('summary', { className: 'skss-field-title' }, title),
+        hintAfter ? null : hintNode,
+        ...(Array.isArray(body) ? body : [body]),
+        hintAfter ? hintNode : null)
+      }
       return h('div', { className: 'skss-settings' },
         h('div', { className: 'skss-settings-head' },
           h('button', {
@@ -1078,18 +1086,20 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'skss-note' }, interpolate(t('configReadonly'), { file: draft?.defaultFile || '~/.dsh/skill-sync.json' }))
           : null,
 
-        group('ssot', t('configSsot'), t('configSsotHint'),
+        group('ssot', t('configSsot'), t('configSsotHint'), [
           h('input', {
+            key: 'ssot-path',
             className: 'skss-input',
             type: 'text',
             value: draft?.ssot?.path || '',
             placeholder: '~/skills',
             disabled: readOnly,
             onChange: (event) => update({ ssot: { ...(draft?.ssot || {}), path: event.target.value } }),
-          })),
+          }),
+        ]),
 
-        group('auto', t('configAuto'), t('configAutoHint'),
-          h('label', { className: 'skss-agent', 'data-on': autoPull ? 'true' : 'false' },
+        group('auto', t('configAuto'), t('configAutoHint'), [
+          h('label', { key: 'auto-toggle', className: 'skss-agent', 'data-on': autoPull ? 'true' : 'false' },
             h('input', {
               type: 'checkbox',
               checked: autoPull,
@@ -1100,7 +1110,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'skss-agent-path' }, autoPull
               ? interpolate(t('autoEnabled'), { n: draft?.git?.intervalMinutes ?? 60 })
               : t('configAutoOffState'))),
-          h('div', { className: 'skss-inline-field' },
+          h('div', { key: 'auto-interval', className: 'skss-inline-field' },
             h('span', { className: 'skss-inline-label' }, t('configInterval')),
             h('input', {
               className: 'skss-input skss-input-num',
@@ -1113,8 +1123,8 @@ window.__ModuleLoader__.load({
               onChange: (event) => updateGit({ intervalMinutes: event.target.value === '' ? undefined : Number(event.target.value) }),
             }),
             h('span', { className: 'skss-inline-label' }, t('configIntervalUnit'))),
-          h('p', { className: 'skss-field-hint' }, t('configIntervalHint')),
-          h('div', { className: 'skss-inline-field' },
+          h('p', { key: 'auto-interval-hint', className: 'skss-field-hint' }, t('configIntervalHint')),
+          h('div', { key: 'auto-repo', className: 'skss-inline-field' },
             h('span', { className: 'skss-inline-label' }, t('configRepo')),
             h('input', {
               className: 'skss-input',
@@ -1124,10 +1134,11 @@ window.__ModuleLoader__.load({
               disabled: readOnly,
               onChange: (event) => updateGit({ remoteUrl: event.target.value }),
             })),
-          h('p', { className: 'skss-field-hint' }, t('configRepoHint'))),
+          h('p', { key: 'auto-repo-hint', className: 'skss-field-hint' }, t('configRepoHint')),
+        ]),
 
-        group('agents', t('configAgents'), t('configAgentsHint'),
-          h('div', { className: 'skss-agent-list' },
+        group('agents', t('configAgents'), t('configAgentsHint'), [
+          h('div', { key: 'agent-list', className: 'skss-agent-list' },
             Object.keys(hostPaths).map((id) => {
               const checked = enabledIds.has(id)
               const hostPath = (draft?.hosts || []).find((host) => host.id === id)?.path || hostPaths[id] || ''
@@ -1141,22 +1152,23 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'skss-agent-name' }, id),
                 h('span', { className: 'skss-agent-path' }, hostPath))
             })),
-          h('p', { className: 'skss-field-hint' }, t('configAgentsMore'))),
+          h('p', { key: 'agent-more', className: 'skss-field-hint' }, t('configAgentsMore')),
+        ]),
 
-        group('ignore', t('configIgnore'), t('configIgnoreHint'),
-          // 输入控件必须排在说明文字之前：面板列表区高而窄，说明一长，控件就被推到可视区外，
-          // 看起来像「这一段只有说明、什么都不能填」。
-          h('div', { className: 'skss-inline-field' },
+        // 说明文字排到内容之后：这一段说明最长，放前面会把「添加一条」推到可视区外，
+        // 看起来像「这一段只有说明、什么都不能填」。
+        group('ignore', t('configIgnore'), t('configIgnoreHint'), [
+          h('div', { key: 'ignore-add', className: 'skss-inline-field' },
             h('button', {
               type: 'button',
               className: 'skss-add-btn',
               disabled: readOnly,
               onClick: addIgnore,
             }, `+ ${t('configIgnoreAdd')}`)),
-          ignoreList.length === 0 ? null : h('p', { className: 'skss-field-hint' }, t('configIgnoreHosts')),
+          ignoreList.length === 0 ? null : h('p', { key: 'ignore-hosts', className: 'skss-field-hint' }, t('configIgnoreHosts')),
           ignoreList.length === 0
-            ? h('p', { className: 'skss-ignore-empty' }, t('configIgnoreEmpty'))
-            : h('div', { className: 'skss-agent-list' }, ignoreList.map((entry, index) => h('div', { key: index, className: 'skss-ignore-row' },
+            ? h('p', { key: 'ignore-empty', className: 'skss-ignore-empty' }, t('configIgnoreEmpty'))
+            : h('div', { key: 'ignore-list', className: 'skss-agent-list' }, ignoreList.map((entry, index) => h('div', { key: index, className: 'skss-ignore-row' },
               h('input', {
                 className: 'skss-input skss-ignore-name',
                 type: 'text',
@@ -1204,8 +1216,9 @@ window.__ModuleLoader__.load({
                 title: t('configIgnoreRemove'),
                 onClick: () => removeIgnore(index),
               }, t('configIgnoreRemove'))))),
-          ignoreList.length === 0 ? null : h('div', { className: 'skss-inline-field' },
-            h('button', { type: 'button', className: 'skss-add-btn', disabled: readOnly, onClick: addIgnore }, `+ ${t('configIgnoreAdd')}`))),
+          ignoreList.length === 0 ? null : h('div', { key: 'ignore-add-more', className: 'skss-inline-field' },
+            h('button', { type: 'button', className: 'skss-add-btn', disabled: readOnly, onClick: addIgnore }, `+ ${t('configIgnoreAdd')}`)),
+        ], { hintAfter: true }),
         h('div', { className: 'skss-settings-footer' },
           h('button', { type: 'button', className: 'skss-primary', disabled: readOnly || saving, onClick: save },
             saving ? t('configSaving') : t('configSave')),
