@@ -128,5 +128,21 @@ test('配置接口：宿主内联配置只读', async () => {
   const service = createPanelService({ loadValidated, pluginConfig: { config: { ssot: { path: '~/skills' } } } });
   const payload = await service.configRead();
   assert.equal(payload.editable, false);
+  // 只读时告诉用户去哪个文件改
+  assert.ok(String(payload.defaultFile).endsWith('.dsh/skill-sync.json'));
   await assert.rejects(() => service.configSave({ ssot: { path: '~/x' } }), (error) => error.code === 'READONLY');
+});
+test('配置接口：忽略名单很长时仍能保存（请求体上限不再卡 8KB）', async () => {
+  const file = await tempFile();
+  const service = serviceAt(file);
+  // 200 条长名字，序列化后远超旧的 8KB 上限。
+  const foreignLinkIgnore = Array.from({ length: 200 }, (_, index) => ({ name: `external-skill-${index}-${'x'.repeat(60)}` }));
+  await service.configSave({
+    ssot: { path: '~/skills' },
+    hosts: [{ id: 'codex', label: 'Codex', path: '~/.codex/skills' }],
+    foreignLinkIgnore,
+  });
+  assert.ok(JSON.stringify(foreignLinkIgnore).length > 8 * 1024);
+  const written = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(written.foreignLinkIgnore.length, 200);
 });

@@ -15,6 +15,8 @@ window.__ModuleLoader__.load({
     const NS = 'skill-sync'
     const ROUTE = '/dsh-skill-sync'
     const POLL_MS = 30000
+    // 仅本地预览页使用：window.__SKSS_PREVIEW__ 注入的设置页快照，正式运行时为 undefined。
+    const settingsPreview = typeof window === 'undefined' ? undefined : window.__SKSS_PREVIEW__
 
     const DICT = {
       zh: {
@@ -35,7 +37,7 @@ window.__ModuleLoader__.load({
         configRepo: 'Git 仓库地址',
         configRepoHint: '留空则沿用 Skills 目录里已有的 origin；填写后会先对齐本地远端再拉取。',
         configAuto: '自动拉取',
-        configAutoHint: '开启后由 DSH 进程按间隔自动 git pull；关掉只是不定时拉，面板里仍可手动同步。',
+        configAutoHint: '开启后由 DSH 进程按间隔自动 git pull；关掉只是不定时拉，面板里仍可手动同步。仓库地址也放在这一段，保存后一起生效。',
         configAutoToggle: '定时自动拉取',
         configAutoOffState: '已关闭',
         configInterval: '拉取间隔',
@@ -58,7 +60,7 @@ window.__ModuleLoader__.load({
         configReload: '重新读取',
         configLoading: '正在读取配置…',
         configSaved: '已保存，新的配置已经生效。',
-        configReadonly: '当前配置由宿主内联提供，只能读取不能修改。',
+        configReadonly: '当前配置由宿主内联提供：这里的改动不会落盘，要修改请改 {file}，并让插件配置的 configPath 指向它（CLI 用 --config 指定同一个文件）。',
         configLoadFailed: '读取配置失败',
         configSaveFailed: '保存失败',
         openSettings: '打开设置',
@@ -145,7 +147,7 @@ window.__ModuleLoader__.load({
         configRepo: 'Git remote',
         configRepoHint: 'Leave empty to keep the existing origin of the skills directory; when set, the local remote is aligned before pulling.',
         configAuto: 'Auto pull',
-        configAutoHint: 'When on, the DSH process pulls on a schedule. Turning it off only stops the timer; the panel can still sync manually.',
+        configAutoHint: 'When on, the DSH process pulls on a schedule. Turning it off only stops the timer; the panel can still sync manually. The git remote lives in this section too and is saved together.',
         configAutoToggle: 'Pull on a schedule',
         configAutoOffState: 'off',
         configInterval: 'Interval',
@@ -168,7 +170,7 @@ window.__ModuleLoader__.load({
         configReload: 'Reload',
         configLoading: 'Loading configuration…',
         configSaved: 'Saved. The new configuration is active.',
-        configReadonly: 'This configuration is inlined by the host and cannot be edited here.',
+        configReadonly: 'This configuration is inlined by the host: edits here are not saved. Change {file} instead and point the plugin configPath (or CLI --config) at it.',
         configLoadFailed: 'Failed to load configuration',
         configSaveFailed: 'Failed to save',
         openSettings: 'Open settings',
@@ -348,7 +350,7 @@ window.__ModuleLoader__.load({
 .skss-chip:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .skss-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--dsw-alias-state-error-primary);color:#fff;font-size:10px;font-weight:650;line-height:1}
 .skss-settings{display:flex;flex-direction:column;gap:20px;padding:16px;max-width:640px}
-.skss-field-group{display:flex;flex-direction:column;gap:6px}
+.skss-field-group{display:flex;flex-direction:column;gap:6px}.skss-field-group:not([open])>:not(summary){display:none}
 .skss-field-title{margin:0;font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary)}
 .skss-field-hint{margin:0;font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary)}
 .skss-input{width:100%;box-sizing:border-box;height:32px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
@@ -362,7 +364,7 @@ window.__ModuleLoader__.load({
 .skss-agent[data-on="true"]{border-color:var(--dsw-alias-border-l1)}
 .skss-agent-name{font-weight:600;color:var(--dsw-alias-label-primary);min-width:56px}
 .skss-agent-path{margin-left:auto;color:var(--dsw-alias-label-tertiary);font-size:11px;word-break:break-all}
-.skss-ignore-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px}.skss-ignore-name{flex:1 1 100%;min-width:0;height:28px}.skss-ignore-hosts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+.skss-collapse{display:block}.skss-collapse>summary{cursor:pointer;display:flex;align-items:center;gap:6px;list-style:none}.skss-collapse>summary::-webkit-details-marker{display:none}.skss-collapse>summary::before{content:'▸';display:inline-block;width:10px;font-size:10px;color:var(--dsw-alias-label-tertiary);transition:transform .12s}.skss-collapse[open]>summary::before{transform:rotate(90deg)}.skss-collapse>summary:focus-visible{outline:2px solid var(--dsw-alias-border-l1);outline-offset:2px;border-radius:4px}.skss-ignore-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px}.skss-ignore-name{flex:1 1 100%;min-width:0;height:28px}.skss-ignore-hosts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
 .skss-ignore-hosts .skss-input{flex:0 0 auto;width:auto;min-width:104px;height:28px;padding:0 6px}.skss-ignore-empty{font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary)}.skss-text-btn{flex:0 0 auto;padding:0 8px;height:24px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1;cursor:pointer}.skss-text-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.skss-text-btn:disabled{opacity:.6;cursor:default}.skss-settings-footer{display:flex;gap:8px;align-items:center}
 .skss-icon-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;line-height:1;cursor:pointer}
 .skss-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
@@ -822,18 +824,26 @@ window.__ModuleLoader__.load({
      * 这里的表单状态是本地草稿：只有点「保存」才写盘，改一半关掉不会污染现有配置。
      * 路径允许写 ~，保存时后端展开成绝对路径再回写，换台机器也能用。
      */
-    function SettingsBody({ onBack = () => {} }) {
+    function SettingsBody({ onBack = () => {}, configUrl = CONFIG_URL, initialConfig = null }) {
       const [draft, setDraft] = useState(null)
       const [phase, setPhase] = useState('loading')
       const [error, setError] = useState('')
       const [notice, setNotice] = useState('')
       const [saving, setSaving] = useState(false)
       const [hostPaths, setHostPaths] = useState({})
+      // 保存「哪些分组被折叠了」，默认全展开；刷新面板后回到全展开。
+      const [collapsed, setCollapsed] = useState({})
 
       const load = useCallback(() => {
         setPhase('loading')
         setError('')
-        fetch(CONFIG_URL, { cache: 'no-store' })
+        if (initialConfig !== null) {
+          setDraft(initialConfig)
+          setHostPaths(Object.fromEntries((initialConfig.knownHosts || []).map((host) => [host.id, host.path])))
+          setPhase('ready')
+          return
+        }
+        fetch(configUrl, { cache: 'no-store' })
           .then((response) => response.json())
           .then((payload) => {
             if (payload.ok !== true) {
@@ -851,7 +861,7 @@ window.__ModuleLoader__.load({
             setError(messageOf(cause))
             setPhase('error')
           })
-      }, [])
+      }, [configUrl, initialConfig])
 
       useEffect(() => { load() }, [load])
 
@@ -937,6 +947,17 @@ window.__ModuleLoader__.load({
       if (phase === 'error' && draft === null) return h('div', { className: 'skss-empty' }, interpolate(t('failed'), { error }))
 
       const readOnly = draft === null || draft.editable === false
+      // 分段渲染：日常只用其中一两段，展开状态记在本组件里，保存时会保留。
+      const group = (key, title, hint, body) => h('details', {
+        key,
+        className: 'skss-field-group skss-collapse',
+        open: collapsed[key] !== true,
+        // 事件回调里读不到 currentTarget，改用 target（summary 冒泡上来也行）。
+        onToggle: (event) => setCollapsed((current) => ({ ...(current || {}), [key]: !(event.target.open ?? false) })),
+      },
+      h('summary', { className: 'skss-field-title' }, title),
+      hint === '' ? null : h('p', { className: 'skss-field-hint' }, hint),
+      body)
       return h('div', { className: 'skss-settings' },
         h('div', { className: 'skss-settings-head' },
           h('button', {
@@ -960,12 +981,10 @@ window.__ModuleLoader__.load({
         error !== '' ? h('div', { className: 'skss-note', 'data-tone': 'error', role: 'alert' }, error) : null,
         notice !== '' ? h('div', { className: 'skss-note', 'data-tone': 'success', role: 'status' }, notice) : null,
         readOnly && draft?.editable === false
-          ? h('div', { className: 'skss-note' }, t('configReadonly'))
+          ? h('div', { className: 'skss-note' }, interpolate(t('configReadonly'), { file: draft?.defaultFile || '~/.dsh/skill-sync.json' }))
           : null,
 
-        h('section', { className: 'skss-field-group' },
-          h('h3', { className: 'skss-field-title' }, t('configSsot')),
-          h('p', { className: 'skss-field-hint' }, t('configSsotHint')),
+        group('ssot', t('configSsot'), t('configSsotHint'),
           h('input', {
             className: 'skss-input',
             type: 'text',
@@ -975,21 +994,7 @@ window.__ModuleLoader__.load({
             onChange: (event) => update({ ssot: { ...(draft?.ssot || {}), path: event.target.value } }),
           })),
 
-        h('section', { className: 'skss-field-group' },
-          h('h3', { className: 'skss-field-title' }, t('configRepo')),
-          h('p', { className: 'skss-field-hint' }, t('configRepoHint')),
-          h('input', {
-            className: 'skss-input',
-            type: 'text',
-            value: draft?.git?.remoteUrl || '',
-            placeholder: 'git@example.com:team/skills.git',
-            disabled: readOnly,
-            onChange: (event) => updateGit({ remoteUrl: event.target.value }),
-          })),
-
-        h('section', { className: 'skss-field-group' },
-          h('h3', { className: 'skss-field-title' }, t('configAuto')),
-          h('p', { className: 'skss-field-hint' }, t('configAutoHint')),
+        group('auto', t('configAuto'), t('configAutoHint'),
           h('label', { className: 'skss-agent', 'data-on': autoPull ? 'true' : 'false' },
             h('input', {
               type: 'checkbox',
@@ -1014,11 +1019,20 @@ window.__ModuleLoader__.load({
               onChange: (event) => updateGit({ intervalMinutes: event.target.value === '' ? undefined : Number(event.target.value) }),
             }),
             h('span', { className: 'skss-inline-label' }, t('configIntervalUnit'))),
-          h('p', { className: 'skss-field-hint' }, t('configIntervalHint'))),
+          h('p', { className: 'skss-field-hint' }, t('configIntervalHint')),
+          h('div', { className: 'skss-inline-field' },
+            h('span', { className: 'skss-inline-label' }, t('configRepo')),
+            h('input', {
+              className: 'skss-input',
+              type: 'text',
+              value: draft?.git?.remoteUrl || '',
+              placeholder: 'git@example.com:team/skills.git',
+              disabled: readOnly,
+              onChange: (event) => updateGit({ remoteUrl: event.target.value }),
+            })),
+          h('p', { className: 'skss-field-hint' }, t('configRepoHint'))),
 
-        h('section', { className: 'skss-field-group' },
-          h('h3', { className: 'skss-field-title' }, t('configAgents')),
-          h('p', { className: 'skss-field-hint' }, t('configAgentsHint')),
+        group('agents', t('configAgents'), t('configAgentsHint'),
           h('div', { className: 'skss-agent-list' },
             Object.keys(hostPaths).map((id) => {
               const checked = enabledIds.has(id)
@@ -1035,9 +1049,7 @@ window.__ModuleLoader__.load({
             })),
           h('p', { className: 'skss-field-hint' }, t('configAgentsMore'))),
 
-        h('section', { className: 'skss-field-group' },
-          h('h3', { className: 'skss-field-title' }, t('configIgnore')),
-          h('p', { className: 'skss-field-hint' }, t('configIgnoreHint')),
+        group('ignore', t('configIgnore'), t('configIgnoreHint'),
           ignoreList.length === 0 ? null : h('p', { className: 'skss-field-hint' }, t('configIgnoreHosts')),
           ignoreList.length === 0
             ? h('p', { className: 'skss-ignore-empty' }, t('configIgnoreEmpty'))
@@ -1104,7 +1116,7 @@ window.__ModuleLoader__.load({
     function SidebarBody() {
       const [view, setView] = useState('issues')
       return view === 'settings'
-        ? h(SettingsBody, { onBack: () => setView('issues') })
+        ? h(SettingsBody, { onBack: () => setView('issues'), ...(settingsPreview || {}) })
         : h(Panel, { view, onNav: setView })
     }
 

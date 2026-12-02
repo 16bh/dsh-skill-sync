@@ -29,7 +29,7 @@
 
 **P2：会话头入口 + 右侧栏面板（已接入）。** 会话头右侧有一个「Skill 同步」入口，括号里是当前问题数（红点）；点开拉起右侧栏，按「问题 → 处理方式」逐条列出，每条自带修复按钮，底部是「一键修复 N 项」。收编散落在消费端的实体 skill、解决同名冲突也在这份列表里，各自带对应的处理按钮。
 
-**P4：侧边栏内设置（已接入）。** 面板右上角的齿轮切到配置视图，可以改实体目录、git 远端、参与同步的 Agent（当前支持 Codex / Claude Code / DSH，可勾选取消）。保存后立即生效，不需要重启。
+**P4：侧边栏内设置（已接入）。** 面板右上角的齿轮切到配置视图，可以改实体目录、git 远端、参与同步的 Agent（当前支持 Codex / Claude Code / DSH，可勾选取消），以及忽略的外部链接名单。各段标题可以点开收起，条目多时不用一路往下翻。保存后立即生效，不需要重启。
 
 尚未实现：Windows 支持。
 
@@ -55,6 +55,9 @@
 ./bin/skill-sync.js git-status --config config.json
 ./bin/skill-sync.js ledger --config config.json   # 查看纳管台账
 ./bin/skill-sync.js sync --config config.json     # 立刻做一次 ff-only 拉取（定时任务的同一套逻辑）
+
+# 省略 --config 时读 ~/.dsh/skill-sync.json（与面板设置同一份文件），文件不存在才退回内置默认值
+./bin/skill-sync.js scan
 
 # 补链接：先生成计划，再用打印出来的令牌执行
 ./bin/skill-sync.js plan --kind links --config config.json

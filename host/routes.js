@@ -24,14 +24,15 @@ function send(res, status, body) {
   res.end(body === undefined ? '' : JSON.stringify(body));
 }
 
-const MAX_BODY = 8 * 1024;
+// 配置里可能有很多条忽略项，8KB 已经不够；放宽到 256KB，远超正常手工维护的量。
+const MAX_BODY = 256 * 1024;
 
 async function readJsonBody(req) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw Object.assign(new Error('body-too-large'), { code: 'BAD_REQUEST' });
+    if (size > MAX_BODY) throw Object.assign(new Error(`请求体超过 ${MAX_BODY / 1024}KB 上限，配置没保存`), { code: 'BAD_REQUEST' });
     chunks.push(chunk);
   }
   if (chunks.length === 0) return {};
@@ -126,6 +127,8 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
       ok: true,
       editable: file !== null,
       file,
+      // 只读时告诉用户该去哪个文件改，以及 CLI 该怎么指到这份配置。
+      defaultFile: expandHome(DEFAULT_CONFIG_PATH),
       config: toConfigFile(config),
       knownHosts: KNOWN_HOSTS.map((host) => ({ id: host.id, label: host.label, path: host.path })),
     };

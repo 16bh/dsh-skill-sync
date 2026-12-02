@@ -11,7 +11,7 @@ import { describeSync, syncOnce } from './core/sync.js';
 const USAGE = `dsh-skill-sync — skill 实体与软链的同步工具
 
 用法:
-  dsh-skill-sync [scan] [--config <file>] [--json]
+  dsh-skill-sync [scan] [--config <file>] [--json]      # 省略 --config 时读 ~/.dsh/skill-sync.json
   dsh-skill-sync git-status [--config <file>] [--json]
   dsh-skill-sync ledger   [--config <file>] [--json]
   dsh-skill-sync sync     [--config <file>] [--json]
@@ -67,9 +67,18 @@ function parseArgs(argv) {
   return out;
 }
 
+// 不带 --config 时读插件面板用的那份文件，二者指向同一来源；文件不存在才退回内置默认值。
+const DEFAULT_CONFIG_FILE = '~/.dsh/skill-sync.json';
+
 async function resolveConfig(args) {
   if (args.config === null) {
-    return validateConfig(defaultConfig());
+    const file = path.resolve(expandHome(DEFAULT_CONFIG_FILE));
+    try {
+      return validateConfig(await loadConfigFile(file));
+    } catch (error) {
+      if (error?.code === 'ENOENT') return validateConfig(defaultConfig());
+      return { ok: false, errors: [`读取配置失败 ${file}: ${error.message}`], warnings: [], config: null };
+    }
   }
   const file = path.resolve(expandHome(args.config));
   let parsed;
