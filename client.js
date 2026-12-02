@@ -63,6 +63,7 @@ window.__ModuleLoader__.load({
         configReload: '重新读取',
         configLoading: '正在读取配置…',
         configSaved: '已保存，新的配置已经生效。',
+        configEmptyEmpty: '没有读到任何配置（返回了空对象），点重新读取再试',
         configReadonly: '当前配置由宿主内联提供：这里的改动不会落盘，要修改请改 {file}，并让插件配置的 configPath 指向它（CLI 用 --config 指定同一个文件）。',
         configLoadFailed: '读取配置失败',
         configSaveFailed: '保存失败',
@@ -178,6 +179,7 @@ window.__ModuleLoader__.load({
         configReload: 'Reload',
         configLoading: 'Loading configuration…',
         configSaved: 'Saved. The new configuration is active.',
+        configEmptyEmpty: 'Configuration came back empty; try reloading',
         configReadonly: 'This configuration is inlined by the host: edits here are not saved. Change {file} instead and point the plugin configPath (or CLI --config) at it.',
         configLoadFailed: 'Failed to load configuration',
         configSaveFailed: 'Failed to save',
@@ -1017,8 +1019,22 @@ window.__ModuleLoader__.load({
           .finally(() => setSaving(false))
       }
 
+      // 读到的是空对象（接口异常 / 编辑器回传空）时别渲染成一张空表：那会让人以为配置丢了。
+      if (draft !== null && Object.keys(draft).length === 0) {
+        return h('div', { className: 'skss-settings' },
+          h('div', { className: 'skss-note', 'data-tone': 'error', role: 'alert' }, interpolate(t('failed'), { error: t('configEmptyEmpty') })),
+          h('div', { className: 'skss-settings-footer' },
+            h('button', { type: 'button', className: 'skss-primary', onClick: load }, t('configReload'))))
+      }
       if (phase === 'loading' && draft === null) return h('div', { className: 'skss-empty' }, t('configLoading'))
       if (phase === 'error' && draft === null) return h('div', { className: 'skss-empty' }, interpolate(t('failed'), { error }))
+      // 读到的是空对象（接口异常 / 编辑器回传空）时别渲染成一张空表：那会让人以为配置丢了。
+      if (draft !== null && Object.keys(draft).length === 0) {
+        return h('div', { className: 'skss-settings' },
+          h('div', { className: 'skss-note', 'data-tone': 'error', role: 'alert' }, interpolate(t('failed'), { error: t('configEmpty') })),
+          h('div', { className: 'skss-settings-footer' },
+            h('button', { type: 'button', className: 'skss-primary', onClick: load }, t('configReload'))))
+      }
 
       const readOnly = draft === null || draft.editable === false
       // 分段渲染：日常只用其中一两段，展开状态记在本组件里，保存时会保留。
