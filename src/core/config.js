@@ -63,6 +63,7 @@ export function defaultConfig() {
     },
     hosts: KNOWN_HOSTS.map((host) => ({ ...host, extraEntries: [...host.extraEntries] })),
     stateDir: '~/.local/state/dsh-skill-sync',
+    foreignLinkIgnore: [],
     git: {
       autoPullEnabled: false,
       intervalMinutes: 60,
@@ -153,6 +154,34 @@ export function validateConfig(input) {
     ? path.resolve(expandHome(raw.stateDir))
     : path.resolve(homedir(), '.local/state/dsh-skill-sync');
 
+  const ignoreRaw = raw.foreignLinkIgnore ?? [];
+  const foreignLinkIgnore = [];
+  if (!Array.isArray(ignoreRaw)) {
+    errors.push('foreignLinkIgnore 必须是数组');
+  } else {
+    for (const [i, entry] of ignoreRaw.entries()) {
+      const at = `foreignLinkIgnore[${i}]`;
+      if (typeof entry?.name !== 'string' || !isSingleSegment(entry.name)) {
+        errors.push(`${at}.name 必须是单层名字: ${JSON.stringify(entry?.name)}`);
+        continue;
+      }
+      const hosts = entry.hosts ?? null;
+      if (hosts !== null && !Array.isArray(hosts)) {
+        errors.push(`${at}.hosts 必须是数组`);
+        continue;
+      }
+      const unknown = (hosts ?? []).filter((id) => !ids.has(id));
+      if (unknown.length > 0) {
+        errors.push(`${at}.hosts 含未声明的 host: ${unknown.join(', ')}`);
+        continue;
+      }
+      foreignLinkIgnore.push({
+        name: entry.name,
+        hosts: hosts === null ? null : [...new Set(hosts)],
+      });
+    }
+  }
+
   const gitRaw = raw.git ?? {};
   const intervalMinutes = Number.isInteger(gitRaw.intervalMinutes) ? gitRaw.intervalMinutes : 60;
   if (intervalMinutes < 30 || intervalMinutes > 1440) {
@@ -167,6 +196,7 @@ export function validateConfig(input) {
     },
     hosts,
     stateDir,
+    foreignLinkIgnore,
     git: {
       autoPullEnabled: gitRaw.autoPullEnabled === true,
       intervalMinutes,
@@ -212,6 +242,10 @@ export function toConfigFile(config) {
       extraEntries: [...(host.extraEntries ?? [])],
     })),
     stateDir: tilde(config.stateDir),
+    foreignLinkIgnore: (config.foreignLinkIgnore ?? []).map((entry) => ({
+      name: entry.name,
+      hosts: [...(entry.hosts ?? [])],
+    })),
     git: {
       autoPullEnabled: config.git?.autoPullEnabled === true,
       intervalMinutes: config.git?.intervalMinutes ?? 60,

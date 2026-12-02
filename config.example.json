@@ -34,6 +34,9 @@
       ]
     }
   ],
+  "foreignLinkIgnore": [
+    { "name": "agent-autoloop", "hosts": ["codex", "claude"] }
+  ],
   "stateDir": "~/.local/state/dsh-skill-sync",
   "git": {
     "autoPullEnabled": false,

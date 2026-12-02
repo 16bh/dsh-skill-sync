@@ -138,6 +138,18 @@ function managedCheck(ledger, hostId, name, expected) {
   return typeof entry.target === 'string' && entry.target === expected;
 }
 
+/** 配了白名单、且白名单覆盖该 host 的外部链接：不报，也不改动。 */
+function isIgnoredForeign(ignorePatterns, hostId, item) {
+  if (item.category !== CATEGORY.FOREIGN_LINK) return false;
+  return (ignorePatterns ?? []).some((entry) => entry.name === item.name
+    && (entry.hosts === null || entry.hosts.includes(hostId)));
+}
+
+function ignoreForeign(ignorePatterns, hostId, item) {
+  if (!isIgnoredForeign(ignorePatterns, hostId, item)) return item;
+  return { ...item, category: CATEGORY.IGNORED, reason: 'foreign-link-ignored', action: null, ignorePattern: true };
+}
+
 /** 期望条目名在 host 侧的分类。 */
 async function classifyDesired(hostReal, ssotReal, name, ledger, hostId) {
   const expected = path.join(ssotReal, name);
@@ -288,7 +300,8 @@ export async function scan(config, { ledger = null } = {}) {
     const desiredSet = new Set(desired);
     const items = [];
     for (const name of desired) {
-      items.push(await classifyDesired(hostReal, ssotReal, name, resolvedLedger, host.id));
+      const item = await classifyDesired(hostReal, ssotReal, name, resolvedLedger, host.id);
+      items.push(ignoreForeign(config.foreignLinkIgnore, host.id, item));
     }
 
     let dirents = [];
@@ -323,7 +336,8 @@ export async function scan(config, { ledger = null } = {}) {
         items.push({ name: dirent.name, category: CATEGORY.IGNORED, reason: 'special-entry' });
         continue;
       }
-      items.push(await classifyUnknown(hostReal, ssotReal, dirent.name, ledger, host.id));
+      const item = await classifyUnknown(hostReal, ssotReal, dirent.name, ledger, host.id);
+      items.push(ignoreForeign(config.foreignLinkIgnore, host.id, item));
     }
 
     const counts = emptyCounts();

@@ -111,3 +111,42 @@ test('isSingleSegment 的边界', () => {
 test('canonical 对不存在的路径退回词法解析', () => {
   assert.equal(canonical('/definitely/not/here/x'), '/definitely/not/here/x');
 });
+
+test('foreignLinkIgnore 只接受单层名字与已声明的 host', () => {
+  const config = base();
+  config.foreignLinkIgnore = [
+    { name: 'agent-autoloop', hosts: ['codex', 'claude'] },
+    { name: 'plain-name' },
+  ];
+  const { ok, errors, config: parsed } = validateConfig(config);
+  assert.equal(ok, true);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(parsed.foreignLinkIgnore, [
+    { name: 'agent-autoloop', hosts: ['codex', 'claude'] },
+    { name: 'plain-name', hosts: null },
+  ]);
+});
+
+test('foreignLinkIgnore 非法项被拒绝', () => {
+  const config = base();
+  config.foreignLinkIgnore = [
+    { name: 'a/b' },
+    { hosts: ['codex'] },
+    { name: 'ok', hosts: 'codex' },
+    { name: 'ok', hosts: ['nope'] },
+  ];
+  const { ok, errors } = validateConfig(config);
+  assert.equal(ok, false);
+  assert.ok(errors.some((e) => e.includes('foreignLinkIgnore[0].name')));
+  assert.ok(errors.some((e) => e.includes('foreignLinkIgnore[1].name')));
+  assert.ok(errors.some((e) => e.includes('foreignLinkIgnore[2].hosts')));
+  assert.ok(errors.some((e) => e.includes('foreignLinkIgnore[3].hosts 含未声明的 host')));
+
+  const notArray = base();
+  notArray.foreignLinkIgnore = { name: 'x' };
+  assert.ok(validateConfig(notArray).errors.some((e) => e.includes('foreignLinkIgnore 必须是数组')));
+});
+
+test('默认配置不带白名单，缺省时按空数组处理', () => {
+  assert.deepEqual(validateConfig(base()).config.foreignLinkIgnore, []);
+});

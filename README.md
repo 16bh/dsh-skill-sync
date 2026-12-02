@@ -79,6 +79,9 @@
     { "id": "dsh", "label": "DeepSeek Harness", "path": "~/.dsh/skills", "extraEntries": ["_config"] }
   ],
   "stateDir": "~/.local/state/dsh-skill-sync",
+  "foreignLinkIgnore": [
+    { "name": "agent-autoloop", "hosts": ["codex", "claude"] }
+  ],
   "git": { "autoPullEnabled": true, "intervalMinutes": 60, "remote": "origin", "branch": "auto", "remoteUrl": "" }
 }
 ```
@@ -87,6 +90,7 @@
 - `hosts`：参与同步的 Agent，删掉某一项就等于该端退出同步（已有软链不会被删除）。
 - `git.remoteUrl`：留空则沿用实体目录里已有的远端；填写后每次 fetch/pull 前会先对齐本地远端。
   支持 `git@host:group/repo.git`、`https://...` 与本地路径。
+- `foreignLinkIgnore`：已知的、由其他工具自己维护的外部链接。命中的条目归入 `ignored`，不再计入提醒，也不会被计划或同步改动。每项写 `{ "name": 条目名, "hosts": [宿主 id] }`，省略 `hosts` 表示所有宿主。它只豁免「指向 SSOT 之外」这一种状态：悬空链接、孤儿目录、同名冲突照常报告。典型用法是 AutoLoop 这类安装器在自己的目录里放 skill、再软链进宿主，该目录不归这里管。
 - DSH 里改配置通常不用手写这个文件：面板右上角的齿轮会直接读写它。
 
 路径必须是绝对路径或 `~` 开头；SSOT 与任一宿主目录不得互相包含（否则拒绝运行）。
@@ -102,7 +106,7 @@
 | `target-mismatch` | 指向 SSOT 里的**另一个** skill（含改名别名） | 提醒 |
 | `foreign-link` | 软链指向 SSOT 之外 | 提醒 |
 | `invalid-skill` | SSOT 里的目录没有 `SKILL.md` | 提醒 |
-| `ignored` | 受保护项、未声明的特殊条目、宿主侧隐藏目录 | — |
+| `ignored` | 受保护项、未声明的特殊条目、宿主侧隐藏目录；`reason: foreign-link-ignored` 表示外链命中 `foreignLinkIgnore` | — |
 | `broken` | 悬空软链 | 高危 |
 | `entity-orphan` | 宿主里是实体目录，SSOT 没有同名 | 高危 |
 | `entity-conflict` | 宿主里是实体目录，SSOT 也有同名 | 高危 |

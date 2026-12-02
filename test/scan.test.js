@@ -5,7 +5,7 @@ import { chmod, rm } from 'node:fs/promises';
 
 import { validateConfig } from '../src/core/config.js';
 import { CATEGORY, scan } from '../src/core/scan.js';
-import { buildCleanFixture, buildMixedFixture, categoriesOf, itemOf } from './fixture.js';
+import { buildCleanFixture, buildMixedFixture, categoriesOf, itemOf, makeLinks } from './fixture.js';
 
 test('mixed fixture: SSOT 根分类正确', async () => {
   const { config } = await buildMixedFixture();
@@ -167,4 +167,58 @@ test('台账存在时标记 managed，缺失时 report-only', async () => {
   assert.equal(entry.managed, true);
   assert.equal(entry.action, 'repair-link');
   assert.equal(result.ledger.present, true);
+});
+
+test('foreignLinkIgnore: 命中白名单的外链归入 ignored，不再计入提醒', async () => {
+  const { config } = await buildMixedFixture();
+  const before = await scan(validateConfig(config).config);
+  const warningsBefore = before.totals.warnings;
+
+  const ignored = { ...config, foreignLinkIgnore: [{ name: 'foreign', hosts: ['codex'] }] };
+  const result = await scan(validateConfig(ignored).config);
+  const codex = result.hosts.find((h) => h.id === 'codex');
+  const entry = itemOf(codex, 'foreign');
+
+  assert.equal(entry.category, CATEGORY.IGNORED);
+  assert.equal(entry.reason, 'foreign-link-ignored');
+  assert.equal(entry.action, null, '被忽略的外链不产生任何动作');
+  assert.equal(entry.target !== undefined, true, '原文保留链接目标，便于排查');
+  assert.equal(codex.counts[CATEGORY.FOREIGN_LINK], 0);
+  assert.equal(codex.counts[CATEGORY.IGNORED] >= 1, true);
+  assert.equal(result.totals.warnings, warningsBefore - 1);
+  assert.equal(result.problems.some((p) => p.name === 'foreign'), false);
+});
+
+test('foreignLinkIgnore: hosts 限定生效，未列出的 host 照常报 foreign-link', async () => {
+  const { config, claude, elsewhere } = await buildMixedFixture();
+  await makeLinks(claude, { foreign: path.join(elsewhere, 'shared') });
+
+  const scoped = { ...config, foreignLinkIgnore: [{ name: 'foreign', hosts: ['codex'] }] };
+  const result = await scan(validateConfig(scoped).config);
+  assert.equal(itemOf(result.hosts.find((h) => h.id === 'codex'), 'foreign').category, CATEGORY.IGNORED);
+  const other = itemOf(result.hosts.find((h) => h.id === 'claude'), 'foreign');
+  assert.equal(other.category, CATEGORY.FOREIGN_LINK);
+  assert.equal(other.action, 'report-only');
+});
+
+test('foreignLinkIgnore: 省略 hosts 表示所有宿主', async () => {
+  const { config, claude, elsewhere } = await buildMixedFixture();
+  await makeLinks(claude, { foreign: path.join(elsewhere, 'shared') });
+
+  const all = { ...config, foreignLinkIgnore: [{ name: 'foreign' }] };
+  const result = await scan(validateConfig(all).config);
+  for (const id of ['codex', 'claude']) {
+    const entry = itemOf(result.hosts.find((h) => h.id === id), 'foreign');
+    assert.equal(entry.category, CATEGORY.IGNORED, id);
+    assert.equal(entry.reason, 'foreign-link-ignored', id);
+  }
+});
+
+test('foreignLinkIgnore: 只影响外链，悬空链接与孤儿目录照旧', async () => {
+  const { config } = await buildMixedFixture();
+  const blanket = { ...config, foreignLinkIgnore: [{ name: 'broken-skill' }, { name: 'orphan-skill' }] };
+  const result = await scan(validateConfig(blanket).config);
+  const codex = result.hosts.find((h) => h.id === 'codex');
+  assert.equal(itemOf(codex, 'broken-skill').category, CATEGORY.BROKEN);
+  assert.equal(itemOf(codex, 'orphan-skill').category, CATEGORY.ENTITY_ORPHAN);
 });
