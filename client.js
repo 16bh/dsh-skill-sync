@@ -15,6 +15,9 @@ window.__ModuleLoader__.load({
     const NS = 'skill-sync'
     const ROUTE = '/dsh-skill-sync'
     const POLL_MS = 30000
+    // 成功提示是操作反馈，不是常驻状态：挂 10 秒就收起，
+    // 否则修完一轮之后面板上会一直留着「已处理 1 项」这类过期文案。
+    const NOTICE_MS = 10000
     // 仅本地预览页使用：window.__SKSS_PREVIEW__ 注入的设置页快照，正式运行时为 undefined。
     const settingsPreview = typeof window === 'undefined' ? undefined : window.__SKSS_PREVIEW__
 
@@ -446,15 +449,42 @@ window.__ModuleLoader__.load({
       const listeners = new Set()
       let timer = null
       let inFlight = false
+      let queued = false
       let remoteInFlight = false
+      // 面板里逐条修复时，成功提示要能累计：点 6 次就该显示「已处理 6 项」，
+      // 而不是每次都被重置成「已处理 1 项」。显式刷新/同步时归零。
+      let appliedTotal = 0
+      let noticeTimer = null
 
       function emit(patch) {
         snapshot = Object.assign({}, snapshot, patch)
         for (const listener of Array.from(listeners)) listener(snapshot)
       }
 
+      function clearNoticeTimer() {
+        if (noticeTimer !== null) clearTimeout(noticeTimer)
+        noticeTimer = null
+      }
+
+      /** 设置/清空提示条，并给它重新计时。 */
+      function setNotice(notice, patch = {}) {
+        clearNoticeTimer()
+        emit(Object.assign({}, patch, { notice }))
+        if (notice !== null) {
+          noticeTimer = setTimeout(() => {
+            noticeTimer = null
+            // 提示收起就说明这一轮操作结束了，累计值跟着归零，
+            // 免得过一阵再点一条还显示上一轮的旧总数。
+            appliedTotal = 0
+            emit({ notice: null })
+          }, NOTICE_MS)
+        }
+      }
+
       async function refresh() {
-        if (inFlight) return
+        // 轮询正在跑时不能直接丢掉这次刷新：apply 之后必须读到新状态，
+        // 否则列表会停在旧数据上最多一个轮询周期。排队补一次即可。
+        if (inFlight) { queued = true; return }
         inFlight = true
         try {
           const data = await request('/status')
@@ -468,6 +498,10 @@ window.__ModuleLoader__.load({
           emit({ phase: snapshot.data === null ? 'error' : 'ready', error: messageOf(error), errorKind: 'fetch' })
         } finally {
           inFlight = false
+          if (queued) {
+            queued = false
+            void refresh()
+          }
         }
       }
 
@@ -475,7 +509,10 @@ window.__ModuleLoader__.load({
       async function refreshRemote() {
         if (remoteInFlight) return
         remoteInFlight = true
-        emit({ fetching: true })
+        // 手动刷新是重新读取现场，上一轮的「已处理 N 项」到此为止。
+        appliedTotal = 0
+        clearNoticeTimer()
+        emit({ fetching: true, notice: null })
         try {
           const data = await request('/status?fetch=1')
           emit({ phase: 'ready', data, fetching: false, error: '', errorKind: '' })
@@ -492,10 +529,11 @@ window.__ModuleLoader__.load({
        */
       async function syncNow() {
         if (snapshot.syncing) return
+        clearNoticeTimer()
         emit({ syncing: true, error: '', errorKind: '', notice: null })
         try {
           const outcome = await request('/sync', {})
-          emit({ syncing: false, notice: { kind: outcome.changed === true ? 'synced' : 'upToDate' } })
+          setNotice({ kind: outcome.changed === true ? 'synced' : 'upToDate' }, { syncing: false })
         } catch (error) {
           emit({ syncing: false, error: messageOf(error), errorKind: 'action' })
         }
@@ -524,12 +562,20 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function apply(body) {
+      async function apply(body, key = '') {
         if (snapshot.busy !== '') return
-        emit({ busy: body.kind === 'links' && body.name === undefined ? 'all' : `${body.kind}:${body.name || ''}`, error: '', errorKind: '', notice: null })
+        clearNoticeTimer()
+        emit({
+          busy: key !== '' ? key : (body.kind === 'links' && body.name === undefined ? 'all' : `${body.kind}:${body.name || ''}`),
+          error: '',
+          errorKind: '',
+          notice: null,
+        })
         try {
           const outcome = await request('/apply', body)
-          emit({ busy: '', notice: { kind: outcome.noop ? 'noop' : 'applied', count: outcome.applied || 0 } })
+          const count = outcome.applied || 0
+          if (outcome.noop !== true) appliedTotal += count
+          setNotice({ kind: outcome.noop ? 'noop' : 'applied', count, total: appliedTotal }, { busy: '' })
           void refresh()
         } catch (error) {
           emit({ busy: '', error: messageOf(error), errorKind: 'action' })
@@ -547,7 +593,8 @@ window.__ModuleLoader__.load({
           : issue.category === 'entity-conflict'
             ? { kind: 'conflict', name: issue.name, host: issue.hostId, confirm: true }
             : { kind: 'links', name: issue.name, host: issue.hostId, confirm: true }
-        void apply(body)
+        // busy 用这一行的 key，行内按钮才能显示「修复中…」，也避免点一行时整列都像在忙。
+        void apply(body, issue.key)
       }
 
       function applyAll() {
@@ -673,9 +720,9 @@ window.__ModuleLoader__.load({
     function noticeText(notice) {
       if (notice.kind === 'synced') return t('syncedNotice')
       if (notice.kind === 'upToDate') return t('upToDateNotice')
-      return notice.kind === 'noop'
-        ? t('nothingToApply')
-        : interpolate(t('applied'), { n: notice.count })
+      if (notice.kind === 'noop') return t('nothingToApply')
+      // 逐条处理时显示累计值；只有一次操作时 count 与 total 相同。
+      return interpolate(t('applied'), { n: notice.total ?? notice.count })
     }
 
     function formatLastSync(data) {
