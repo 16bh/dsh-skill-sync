@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-sync",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "把 skill 收成唯一实体，用软链分发到 Codex、Claude Code 与 DeepSeek Harness。",
   "type": "module",
   "exports": {
