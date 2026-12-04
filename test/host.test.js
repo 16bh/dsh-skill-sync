@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { existsSync } from 'node:fs';
+import { Readable } from 'node:stream';
 
 import { apply } from '../index.js';
 import { registerRoute, ROUTE } from '../host/routes.js';
@@ -98,6 +99,57 @@ test('Host：POST /sync 走手动同步，GET /sync 仍提示用 POST', async ()
   await handler({ method: 'GET', url: `${ROUTE}/sync` }, got.res);
   assert.deepEqual(JSON.parse(got.out.body), { error: 'use-post' });
   assert.deepEqual(calls, ['sync']);
+});
+
+test('Host：面板能用 git 三个只读/写入口串起来', async () => {
+  let handler = null;
+  const ctx = {
+    get: (name) => (name === 'webServer'
+      ? { register: (route) => { handler = route.handler; return () => {}; } }
+      : undefined),
+    effect: (fn) => fn(),
+  };
+  const seen = [];
+  registerRoute(ctx, {
+    gitDiff: async () => {
+      seen.push('diff');
+      return { ok: true, files: [{ path: 'a.md' }], suggestedMessage: 'docs: 更新 a.md' };
+    },
+    gitCommit: async (body) => {
+      seen.push(`commit:${body.confirm === true}`);
+      return { ok: true, commit: { short: 'abc1234' } };
+    },
+    gitPush: async (body) => {
+      seen.push(`push:${body.confirm === true}`);
+      return { ok: true, pushed: 1 };
+    },
+  });
+
+  const capture = () => {
+    const out = { status: 0, body: '' };
+    return { out, res: { writeHead: (status) => { out.status = status; }, end: (body) => { out.body = body; } } };
+  };
+
+  const diff = capture();
+  await handler({ method: 'GET', url: `${ROUTE}/git/diff` }, diff.res);
+  assert.equal(JSON.parse(diff.out.body).suggestedMessage, 'docs: 更新 a.md');
+
+  // req 必须真能 for await：读 body 的循环要拿到可读流，顺带挂上 method/url。
+  const postReq = (url, json) => Object.assign(Readable.from([Buffer.from(JSON.stringify(json))]), { method: 'POST', url });
+
+  const committed = capture();
+  await handler(postReq(`${ROUTE}/git/commit`, { confirm: true, files: ['a.md'], message: 'docs: 更新 a.md' }), committed.res);
+  assert.equal(JSON.parse(committed.out.body).commit.short, 'abc1234');
+
+  const pushed = capture();
+  await handler(postReq(`${ROUTE}/git/push`, { confirm: true }), pushed.res);
+  assert.equal(JSON.parse(pushed.out.body).pushed, 1);
+
+  // 推送是写操作，只认 POST；GET 打过去不能返回 200 让人以为推过了。
+  const got = capture();
+  await handler({ method: 'GET', url: `${ROUTE}/git/push` }, got.res);
+  assert.equal(got.out.status, 404);
+  assert.deepEqual(seen, ['diff', 'commit:true', 'push:true']);
 });
 
 test('Host：配置无效时工具报错而不是静默', async () => {

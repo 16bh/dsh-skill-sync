@@ -10,7 +10,8 @@ import { buildPlan, composePlan, loadPlan, PLAN_KINDS } from '../src/core/plan.j
 import { applyPlan } from '../src/core/apply.js';
 import { readLedger } from '../src/core/ledger.js';
 import { describeSync } from '../src/core/sync.js';
-import { gitFetch } from '../src/core/git.js';
+import { gitFetch, gitDiff, gitCommit, gitPush } from '../src/core/git.js';
+import { buildCommitMessage } from '../src/core/commit-message.js';
 
 const DEFAULT_CONFIG_PATH = '~/.dsh/skill-sync.json';
 const MAX_OPS = 60;
@@ -296,6 +297,37 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
       const message = result.message ?? '同步失败';
       return { ...result, ok: false, error: message };
     }),
+
+    /**
+     * 工作树改动的只读明细，附带一条预填的提交信息。
+     * 不用扫描 skill 目录：这里只关心 git，扫描结果由 /status 提供。
+     */
+    gitDiff: () => withConfig(async (config) => {
+      const diff = await gitDiff(config.ssot.path);
+      if (diff.ok !== true) return diff;
+      return { ...diff, suggestedMessage: buildCommitMessage(diff.files) };
+    }),
+
+    /**
+     * 面板「提交」：人类点击 + confirm 双条件，Agent 走不到这里。
+     * 只提交勾选的文件，gitCommit 内部会重新核对它们仍然在未提交列表里。
+     */
+    gitCommit: (body = {}) => withConfig(async (config) => {
+      if (body.confirm !== true) throw Object.assign(new Error('需要 confirm: true'), { code: 'APPROVAL_REQUIRED' });
+      const result = await gitCommit(config.ssot.path, { files: body.files, message: body.message });
+      if (result.ok !== true) {
+        throw Object.assign(new Error(result.message ?? '提交失败'), { code: result.code ?? 'COMMIT_FAILED', detail: result });
+      }
+      return result;
+    }),
+
+    /** 面板「推送」：把本地提交推到 upstream，没有待推送提交时返回 noop 而不是报错。 */
+    gitPush: (body = {}) => withConfig(async (config) => {
+      if (body.confirm !== true) throw Object.assign(new Error('需要 confirm: true'), { code: 'APPROVAL_REQUIRED' });
+      const result = await gitPush(config.ssot.path, config.git);
+      if (result.ok !== true) throw Object.assign(new Error(result.message ?? '推送失败'), { code: result.code ?? 'PUSH_FAILED' });
+      return result;
+    }),
   };
 }
 
@@ -325,6 +357,14 @@ export function registerRoute(ctx, service) {
           send(res, 200, await service.sync());
           return;
         }
+        if (req.method === 'POST' && pathname === `${ROUTE}/git/commit`) {
+          send(res, 200, await service.gitCommit(await readJsonBody(req)));
+          return;
+        }
+        if (req.method === 'POST' && pathname === `${ROUTE}/git/push`) {
+          send(res, 200, await service.gitPush(await readJsonBody(req)));
+          return;
+        }
         if (req.method !== 'GET') {
           send(res, 405, { error: 'method-not-allowed' });
           return;
@@ -335,6 +375,8 @@ export function registerRoute(ctx, service) {
           send(res, 200, await service.status(query));
         } else if (pathname === `${ROUTE}/plan`) {
           send(res, 200, await service.plan(query));
+        } else if (pathname === `${ROUTE}/git/diff`) {
+          send(res, 200, await service.gitDiff());
         } else if (pathname === `${ROUTE}/sync` && req.method === 'GET') {
           send(res, 200, { error: 'use-post' });
         } else {

@@ -245,3 +245,210 @@ export async function gitPull(ssotPath, { remote = 'origin', branch = 'auto', re
     pulledAt,
   };
 }
+
+/** 面板里能完整展示的 diff 上限；再长就截断，避免把整份文件塞进右侧栏。 */
+const MAX_PATCH_CHARS = 20_000;
+
+/**
+ * `git status --porcelain` 的一行 → { code, path }。
+ * rename/copy 取箭头后面的新路径：提交时要按这个路径核对，
+ * 用旧路径会在「文件不在未提交列表里」这一步被误拒。
+ * 含特殊字符的路径 git 会加双引号，这里只脱引号，不还原转义。
+ */
+function parseStatusLine(line) {
+  const raw = line.replace(/\s+$/, '');
+  if (raw.length < 4) return null;
+  const code = raw.slice(0, 2).trim();
+  let rest = raw.slice(3);
+  if (rest.length > 1 && rest.startsWith('"') && rest.endsWith('"')) {
+    try {
+      rest = JSON.parse(rest);
+    } catch {
+      rest = rest.slice(1, -1);
+    }
+  }
+  const arrow = rest.lastIndexOf(' -> ');
+  const filePath = arrow === -1 ? rest : rest.slice(arrow + 4);
+  return filePath === '' ? null : { code, path: filePath };
+}
+
+/**
+ * 未提交改动的明细。只读：不 add、不 stash、不动工作树。
+ * patch 只含已跟踪文件的改动 —— 未跟踪文件本来就不在 git diff 里，
+ * 单独列在 untracked 里，免得面板显示「无改动」却实际有新增文件。
+ */
+export async function gitDiff(ssotPath, { maxPatchChars = MAX_PATCH_CHARS } = {}) {
+  const inside = await git(['rev-parse', '--is-inside-work-tree'], ssotPath);
+  if (!inside.ok || inside.out !== 'true') {
+    return { ok: false, isRepo: false, code: 'NOT_A_REPO', message: 'SSOT 不是 git 仓库' };
+  }
+  const head = await git(['rev-parse', '--abbrev-ref', 'HEAD'], ssotPath);
+  const branch = head.ok ? head.out : null;
+
+  const status = await git(['status', '--porcelain', '--untracked-files=all'], ssotPath);
+  if (!status.ok) return { ok: false, isRepo: true, code: 'STATUS_FAILED', message: status.stderr || 'git status 失败' };
+
+  const parsed = (status.out === '' ? [] : status.out.split('\n')).map(parseStatusLine).filter(Boolean);
+
+  const numstat = await git(['diff', '--numstat', '--'], ssotPath);
+  const counts = new Map();
+  if (numstat.ok && numstat.out !== '') {
+    for (const line of numstat.out.split('\n')) {
+      const [insertions, deletions, ...rest] = line.split('\t');
+      const filePath = rest.join('\t').split(' => ').pop();
+      counts.set(filePath, {
+        insertions: insertions === '-' ? 0 : Number.parseInt(insertions, 10) || 0,
+        deletions: deletions === '-' ? 0 : Number.parseInt(deletions, 10) || 0,
+      });
+    }
+  }
+
+  const files = parsed.map((item) => {
+    const stat = counts.get(item.path) ?? { insertions: 0, deletions: 0 };
+    return { path: item.path, code: item.code, insertions: stat.insertions, deletions: stat.deletions };
+  });
+  const untracked = files.filter((file) => file.code === '??').map((file) => file.path);
+
+  const patchResult = await git(['diff', '--no-color', '--unified=2', '--'], ssotPath);
+  const full = patchResult.ok ? patchResult.out : '';
+  const truncated = full.length > maxPatchChars;
+
+  return {
+    ok: true,
+    isRepo: true,
+    branch,
+    files,
+    untracked,
+    insertions: files.reduce((sum, file) => sum + file.insertions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+    patch: truncated ? full.slice(0, maxPatchChars) : full,
+    patchTruncated: truncated,
+  };
+}
+
+const MAX_MESSAGE_CHARS = 2_000;
+
+function unsafePath(file) {
+  return file.startsWith('/') || file.split('/').includes('..') || file.includes('\0');
+}
+
+/**
+ * 只提交面板上勾选的文件。
+ *
+ * 三道前置检查，任何一项不过都直接拒绝，不做「尽力而为」：
+ *   1. 文件必须出现在当前的 git status 里 —— 面板传来的路径不能绕过 untracked 之外的任何东西；
+ *   2. 暂存区必须干净 —— 否则这次 commit 会顺手带上别人提前 add 的内容；
+ *   3. 全程 git add -- <paths>，不用 -A，也不碰没被勾选的路径。
+ */
+export async function gitCommit(ssotPath, { files = [], message = '' } = {}) {
+  const text = typeof message === 'string' ? message.trim() : '';
+  if (text === '') return { ok: false, code: 'EMPTY_MESSAGE', message: '提交信息不能为空' };
+  if (text.length > MAX_MESSAGE_CHARS) return { ok: false, code: 'MESSAGE_TOO_LONG', message: `提交信息超过 ${MAX_MESSAGE_CHARS} 字符` };
+  if (!Array.isArray(files) || files.length === 0) return { ok: false, code: 'NO_FILES', message: '没有勾选任何文件' };
+
+  const inside = await git(['rev-parse', '--is-inside-work-tree'], ssotPath);
+  if (!inside.ok || inside.out !== 'true') return { ok: false, code: 'NOT_A_REPO', message: 'SSOT 不是 git 仓库' };
+
+  const head = await git(['rev-parse', '--abbrev-ref', 'HEAD'], ssotPath);
+  const branch = head.ok ? head.out : null;
+  if (branch === null) return { ok: false, code: 'NO_HEAD', message: '读不到当前分支' };
+  if (branch === 'HEAD') return { ok: false, code: 'DETACHED', message: 'SSOT 处于 detached HEAD，拒绝提交' };
+
+  const wanted = [...new Set(files.map((file) => String(file ?? '').trim()))].filter((file) => file !== '');
+  if (wanted.length === 0) return { ok: false, code: 'NO_FILES', message: '没有勾选任何文件' };
+  const unsafe = wanted.filter(unsafePath);
+  if (unsafe.length > 0) return { ok: false, code: 'UNSAFE_PATH', message: `路径不合法：${unsafe.slice(0, 3).join('、')}` };
+
+  const status = await git(['status', '--porcelain', '--untracked-files=all'], ssotPath);
+  if (!status.ok) return { ok: false, code: 'STATUS_FAILED', message: status.stderr || 'git status 失败' };
+  const known = new Set((status.out === '' ? [] : status.out.split('\n')).map(parseStatusLine).filter(Boolean).map((item) => item.path));
+  const unknown = wanted.filter((file) => !known.has(file));
+  if (unknown.length > 0) {
+    return {
+      ok: false,
+      code: 'UNKNOWN_FILES',
+      message: `这些路径不在未提交列表里：${unknown.slice(0, 5).join('、')}`,
+      files: unknown,
+    };
+  }
+
+  const staged = await git(['diff', '--cached', '--name-only'], ssotPath);
+  if (!staged.ok) return { ok: false, code: 'STATUS_FAILED', message: staged.stderr || '读不到暂存区' };
+  if (staged.out !== '') {
+    return {
+      ok: false,
+      code: 'INDEX_DIRTY',
+      message: `暂存区已有 ${staged.out.split('\n').length} 个文件，先处理它们再从这里提交`,
+      staged: staged.out.split('\n').slice(0, 10),
+    };
+  }
+
+  const added = await git(['add', '--', ...wanted], ssotPath);
+  if (!added.ok) return { ok: false, code: 'ADD_FAILED', message: added.stderr || 'git add 失败' };
+
+  const afterAdd = await git(['diff', '--cached', '--name-only'], ssotPath);
+  if (!afterAdd.ok) return { ok: false, code: 'STATUS_FAILED', message: afterAdd.stderr || '读不到暂存区' };
+  if (afterAdd.out === '') {
+    return { ok: true, code: 'NOOP', noop: true, message: '勾选的文件没有可提交的改动', branch, files: wanted };
+  }
+
+  const commit = await git(['commit', '-q', '-m', text], ssotPath);
+  if (!commit.ok) return { ok: false, code: 'COMMIT_FAILED', message: commit.stderr || 'git commit 失败', branch };
+
+  const last = await git(['log', '-1', '--format=%h%x09%aI%x09%s'], ssotPath);
+  const [short, committedAt, subject] = last.ok ? last.out.split('\t') : [null, null, null];
+  return {
+    ok: true,
+    code: null,
+    branch,
+    files: wanted,
+    commit: short === undefined || short === '' ? null : { short, committedAt, subject },
+  };
+}
+
+/**
+ * 推送本地提交。没有 upstream 或没有本地提交时直接返回，
+ * 不让面板把「已经是最新」显示成失败。
+ */
+export async function gitPush(ssotPath, { remote = 'origin', branch = 'auto', timeout = NETWORK_TIMEOUT_MS } = {}) {
+  const inside = await git(['rev-parse', '--is-inside-work-tree'], ssotPath);
+  if (!inside.ok || inside.out !== 'true') return { ok: false, code: 'NOT_A_REPO', message: 'SSOT 不是 git 仓库' };
+
+  const head = await git(['rev-parse', '--abbrev-ref', 'HEAD'], ssotPath);
+  const current = head.ok ? head.out : null;
+  if (current === null) return { ok: false, code: 'NO_HEAD', message: '读不到当前分支' };
+  if (current === 'HEAD') return { ok: false, code: 'DETACHED', message: 'SSOT 处于 detached HEAD，拒绝推送' };
+  const expected = branch === 'auto' ? current : branch;
+  if (current !== expected) {
+    return { ok: false, code: 'BRANCH_MISMATCH', message: `当前分支 ${current} 与期望 ${expected} 不一致，拒绝推送`, branch: current };
+  }
+
+  const upstream = await git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], ssotPath);
+  if (!upstream.ok || upstream.out === '') {
+    return { ok: false, code: 'NO_UPSTREAM', message: `分支 ${current} 没有 upstream，先在终端设一次`, branch: current };
+  }
+  const counts = await git(['rev-list', '--count', '@{u}..HEAD'], ssotPath);
+  if (!counts.ok) return { ok: false, code: 'STATUS_FAILED', message: counts.stderr || '算不出待推送提交', branch: current };
+  const ahead = Number.parseInt(counts.out, 10) || 0;
+  if (ahead === 0) return { ok: true, code: 'NOOP', noop: true, pushed: 0, branch: current, upstream: upstream.out };
+
+  const pushed = await git(['push', '--porcelain', remote, current], ssotPath, { timeout, network: true });
+  if (!pushed.ok) {
+    return {
+      ok: false,
+      code: pushed.code === 'ETIMEDOUT' ? 'TIMEOUT' : 'PUSH_FAILED',
+      message: pushed.stderr || 'git push 失败',
+      branch: current,
+      upstream: upstream.out,
+    };
+  }
+  return {
+    ok: true,
+    code: null,
+    branch: current,
+    upstream: upstream.out,
+    pushed: ahead,
+    output: pushed.out.split('\n').filter((line) => line !== '').slice(-5),
+    pushedAt: new Date().toISOString(),
+  };
+}

@@ -137,6 +137,25 @@ window.__ModuleLoader__.load({
         syncedNotice: '已同步，拉到了新提交',
         upToDateNotice: '已同步，本来就是最新',
         syncHint: '落后时可以直接拉一次，用的是 --ff-only，工作树有改动会被拒绝。',
+        freshDirtyHint: '需手动提交后才能恢复自动拉取：跟踪文件有未提交改动时，定时拉取会被拒绝。',
+        freshAheadHint: '这些提交还没推上去：下次提交改动时会一并推送。',
+        gitChanges: '未提交改动 {n} 项',
+        gitView: '查看改动',
+        gitHide: '收起改动',
+        gitLoading: '正在读取改动…',
+        gitLoadFailed: '读取改动失败：{error}',
+        gitUntrackedNote: '{n} 个未跟踪文件不出现在 diff 里',
+        gitTruncated: '改动过大，只显示了前面一段',
+        gitMessage: '提交信息',
+        gitCommitting: '提交并推送中…',
+        gitCommitAndPush: '提交并推送',
+        gitSelectAll: '全选',
+        gitSelectNone: '全不选',
+        gitNoSelection: '至少勾选一个文件',
+        gitNoUpstream: '当前分支没有上游，提交后就推不出去；先在终端设一次上游再提交。',
+        gitStagedNote: '暂存区已有内容时会被拒绝，避免把别的改动一起提交。',
+        committedNotice: '已提交 {short}',
+        pushedNotice: '已推送 {n} 个提交',
       },
       en: {
         label: 'Skill Sync',
@@ -253,6 +272,25 @@ window.__ModuleLoader__.load({
         syncedNotice: 'Synced: new commits pulled',
         upToDateNotice: 'Synced: already up to date',
         syncHint: 'Pulls with --ff-only; a dirty working tree is refused instead of merged.',
+        freshDirtyHint: 'Commit to resume auto pull: the scheduled pull is refused while tracked files have uncommitted changes.',
+        freshAheadHint: 'These commits are not pushed yet; the next commit sends them along.',
+        gitChanges: '{n} uncommitted change(s)',
+        gitView: 'View changes',
+        gitHide: 'Hide changes',
+        gitLoading: 'Reading changes…',
+        gitLoadFailed: 'Could not read changes: {error}',
+        gitUntrackedNote: '{n} untracked file(s) are not part of the diff',
+        gitTruncated: 'Large diff; showing the beginning only',
+        gitMessage: 'Commit message',
+        gitCommitting: 'Committing and pushing…',
+        gitCommitAndPush: 'Commit and push',
+        gitSelectAll: 'All',
+        gitSelectNone: 'None',
+        gitNoSelection: 'Select at least one file',
+        gitNoUpstream: 'This branch has no upstream, so the commit could not be pushed; set one in a terminal first.',
+        gitStagedNote: 'Refused when the index already has content, so unrelated changes cannot sneak in.',
+        committedNotice: 'Committed {short}',
+        pushedNotice: 'Pushed {n} commit(s)',
       },
     }
 
@@ -367,6 +405,19 @@ window.__ModuleLoader__.load({
 .skss-fresh[data-tone=warn] .skss-fresh-text{color:var(--dsw-alias-state-warn-primary)}
 .skss-fresh-commit{color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .skss-fresh-hint{color:var(--dsw-alias-label-quaternary)}
+.skss-git{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-l1)}
+.skss-git-bar{display:flex;align-items:center;gap:6px;min-width:0}
+.skss-git-count{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}
+.skss-git-files{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto}
+.skss-git-file{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.skss-git-file input{margin:0;flex:0 0 auto;align-self:center}
+.skss-git-code{flex:0 0 auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:var(--dsw-alias-label-tertiary)}
+.skss-git-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skss-git-patch{max-height:200px;overflow:auto;margin:0;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:15px;white-space:pre;color:var(--dsw-alias-label-secondary)}
+.skss-git-input{width:100%;box-sizing:border-box;height:26px;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px}
+.skss-git-input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}
+.skss-git-actions{display:flex;gap:6px}.skss-git-actions .skss-fresh-btn{margin-left:0;height:22px;padding:0 10px}
+.skss-git-note{color:var(--dsw-alias-label-quaternary);font-size:11px;line-height:15px;word-break:break-word}
 .skss-footer-meta{display:flex;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px;word-break:break-word}
 .skss-chip{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1;cursor:pointer;white-space:nowrap}
 .skss-chip:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
@@ -540,6 +591,25 @@ window.__ModuleLoader__.load({
         await refresh()
       }
 
+      /**
+       * 提交勾选的改动并推上去：只提交不推送等于没做完，所以合成一个动作。
+       * 推送失败时提交已经落地，错误原样抛给用户，下一次提交会把落下的提交一起推走。
+       */
+      async function commit(body) {
+        if (snapshot.busy !== '') return
+        clearNoticeTimer()
+        emit({ busy: 'commit', error: '', errorKind: '', notice: null })
+        try {
+          const outcome = await request('/git/commit', { confirm: true, files: body.files, message: body.message })
+          const short = outcome.commit?.short || ''
+          const pushed = await request('/git/push', { confirm: true })
+          setNotice({ kind: 'pushed', n: pushed.pushed ?? 0, short }, { busy: '' })
+        } catch (error) {
+          emit({ busy: '', error: messageOf(error), errorKind: 'action' })
+        }
+        await refresh()
+      }
+
       function start() {
         if (timer !== null) return
         void refresh()
@@ -601,7 +671,7 @@ window.__ModuleLoader__.load({
         void apply({ kind: 'links', confirm: true })
       }
 
-      return { subscribe, snapshot: () => snapshot, refresh, refreshRemote, syncNow, applyIssue, applyAll }
+      return { subscribe, snapshot: () => snapshot, refresh, refreshRemote, syncNow, commit, applyIssue, applyAll }
     }
 
     const store = createStore()
@@ -721,6 +791,10 @@ window.__ModuleLoader__.load({
       if (notice.kind === 'synced') return t('syncedNotice')
       if (notice.kind === 'upToDate') return t('upToDateNotice')
       if (notice.kind === 'noop') return t('nothingToApply')
+      if (notice.kind === 'pushed') {
+        const pushed = interpolate(t('pushedNotice'), { n: notice.n ?? 0 })
+        return notice.short ? `${interpolate(t('committedNotice'), { short: notice.short })} · ${pushed}` : pushed
+      }
       // 逐条处理时显示累计值；只有一次操作时 count 与 total 相同。
       return interpolate(t('applied'), { n: notice.total ?? notice.count })
     }
@@ -745,11 +819,15 @@ window.__ModuleLoader__.load({
     }
 
     /** 只在确实落后时才出现「立即同步」：能拉就拉，不能拉的时候按钮没有意义。 */
-    function FreshnessBar({ git, sync, fetching, syncing, onCheck, onSync }) {
+    function FreshnessBar({ git, sync, fetching, syncing, busy, onCheck, onSync, onCommit }) {
       const fresh = freshnessOf(git)
       if (fresh === null) return null
       const fetch = sync?.fetch ?? null
       const canSync = git.needsPull === true && typeof onSync === 'function'
+      const dirty = git.dirty === true
+      // ahead 为 null 表示还没有 upstream：那时推送不知道要推到哪，所以只提示不承诺。
+      const aheadLocal = git.detached !== true && typeof git.ahead === 'number' && git.ahead > 0
+      const working = busy !== '' || syncing || fetching
       const hint = fetch?.ok === true && fetch.fetchedAt
         ? interpolate(t('freshCheckedAt'), { value: fetch.fetchedAt })
         : (fetch?.ok === false
@@ -764,21 +842,119 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'skss-fresh-btn',
                   'data-primary': 'true',
-                  disabled: syncing || fetching,
+                  disabled: working,
                   onClick: () => { void onSync() },
                 }, syncing ? t('syncing') : t('syncNow'))
               : null,
             h('button', {
               type: 'button',
               className: 'skss-fresh-btn',
-              disabled: fetching || syncing,
+              disabled: working,
               onClick: () => { void onCheck() },
             }, fetching ? t('checking') : t('checkRemote')))),
         git.lastCommit !== null && git.lastCommit !== undefined
           ? h('span', { className: 'skss-fresh-commit' }, `${git.lastCommit.short} · ${git.lastCommit.subject}`)
           : null,
         canSync ? h('span', { className: 'skss-fresh-hint' }, t('syncHint')) : null,
+        dirty ? h('span', { className: 'skss-fresh-hint' }, t('freshDirtyHint')) : null,
+        aheadLocal && !dirty ? h('span', { className: 'skss-fresh-hint' }, t('freshAheadHint')) : null,
+        dirty ? h(GitChanges, { git, busy, onCommit }) : null,
         h('span', { className: 'skss-fresh-hint' }, hint))
+    }
+
+    /**
+     * 未提交改动：看 diff、勾文件、改提交信息，提交并推送。
+     * 收起时不发请求——轮询每 30 秒一次，没必要每轮都读一遍工作树。
+     */
+    function GitChanges({ git, busy, onCommit }) {
+      const [open, setOpen] = useState(false)
+      const [phase, setPhase] = useState('idle')
+      const [failure, setFailure] = useState('')
+      const [diff, setDiff] = useState(null)
+      const [selected, setSelected] = useState([])
+      const [message, setMessage] = useState('')
+
+      const load = useCallback(() => {
+        setPhase('loading')
+        setFailure('')
+        request('/git/diff').then((payload) => {
+          setDiff(payload)
+          setSelected((payload.files ?? []).map((file) => file.path))
+          setMessage(payload.suggestedMessage || '')
+          setPhase('ready')
+        }).catch((error) => {
+          setFailure(messageOf(error))
+          setPhase('error')
+        })
+      }, [])
+
+      const toggle = () => {
+        const next = !open
+        setOpen(next)
+        if (next && phase === 'idle') load()
+      }
+
+      const files = diff?.files ?? []
+      const chosen = files.filter((file) => selected.includes(file.path))
+      const disabled = busy !== ''
+      // 提交和推送是一个动作：没有 upstream 或 detached 时先别提交，否则提交完卡在本地推不出去。
+      const noUpstream = git?.detached === true || git?.upstream === null
+      const canSubmit = !disabled && !noUpstream && chosen.length > 0 && message.trim() !== ''
+      const submit = () => onCommit({ files: chosen.map((file) => file.path), message: message.trim() })
+
+      const body = []
+      if (phase === 'loading') {
+        body.push(h('span', { key: 'loading', className: 'skss-git-note' }, t('gitLoading')))
+      }
+      if (phase === 'error') {
+        body.push(h('span', { key: 'error', className: 'skss-git-note' }, interpolate(t('gitLoadFailed'), { error: failure })))
+      }
+      if (phase === 'ready') {
+        body.push(h('div', { key: 'files', className: 'skss-git-files' },
+          files.map((file) => h('label', { key: file.path, className: 'skss-git-file' },
+            h('input', {
+              type: 'checkbox',
+              checked: selected.includes(file.path),
+              onChange: () => setSelected((prev) => (prev.includes(file.path)
+                ? prev.filter((item) => item !== file.path)
+                : prev.concat(file.path))),
+            }),
+            h('span', { className: 'skss-git-code' }, file.code || 'M'),
+            h('span', { className: 'skss-git-path' }, file.path)))))
+        if ((diff.untracked ?? []).length > 0) {
+          body.push(h('span', { key: 'untracked', className: 'skss-git-note' }, interpolate(t('gitUntrackedNote'), { n: diff.untracked.length })))
+        }
+        body.push(h('input', {
+          key: 'message',
+          className: 'skss-git-input',
+          value: message,
+          placeholder: t('gitMessage'),
+          'aria-label': t('gitMessage'),
+          onChange: (event) => setMessage(event.target.value),
+        }))
+        body.push(h('div', { key: 'actions', className: 'skss-git-actions' },
+          h('button', {
+            type: 'button',
+            className: 'skss-fresh-btn',
+            'data-primary': 'true',
+            disabled: !canSubmit,
+            onClick: submit,
+          }, busy === 'commit' ? t('gitCommitting') : t('gitCommitAndPush'))))
+        if (noUpstream) body.push(h('span', { key: 'upstream', className: 'skss-git-note' }, t('gitNoUpstream')))
+        if (chosen.length === 0) body.push(h('span', { key: 'none', className: 'skss-git-note' }, t('gitNoSelection')))
+        if (typeof diff.patch === 'string' && diff.patch !== '') {
+          body.push(h('pre', { key: 'patch', className: 'skss-git-patch' }, diff.patch))
+        }
+        if (diff.patchTruncated === true) body.push(h('span', { key: 'truncated', className: 'skss-git-note' }, t('gitTruncated')))
+        body.push(h('span', { key: 'staged', className: 'skss-git-note' }, t('gitStagedNote')))
+      }
+
+      return h('div', { className: 'skss-git' },
+        h('div', { className: 'skss-git-bar' },
+          h('span', { className: 'skss-git-count' }, interpolate(t('gitChanges'), { n: git?.changes?.length ?? files.length })),
+          h('button', { type: 'button', className: 'skss-fresh-btn', disabled, onClick: toggle },
+            open ? t('gitHide') : t('gitView'))),
+        ...body)
     }
 
     function Panel({ view = 'issues', onNav = () => {} }) {
@@ -826,8 +1002,10 @@ window.__ModuleLoader__.load({
             sync,
             fetching: snapshot.fetching,
             syncing: snapshot.syncing,
+            busy: snapshot.busy,
             onCheck: () => { void store.refreshRemote() },
             onSync: () => { void store.syncNow() },
+            onCommit: (body) => { void store.commit(body) },
           })),
         ...notices,
         h('div', { className: 'skss-list-wrap' },
