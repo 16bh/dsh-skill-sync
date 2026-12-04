@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect, useCallback } = React
+    const { useState, useEffect, useCallback, useRef } = React
 
     const NS = 'skill-sync'
     const ROUTE = '/dsh-skill-sync'
@@ -33,7 +33,6 @@ window.__ModuleLoader__.load({
         failed: '读取失败：{error}',
         never: '从未',
         allNormal: '全部正常',
-        allClean: '三端链接一致，无需处理',
         settingsTitle: 'Skill 同步',
         configSsot: 'Skills 目录（唯一实体）',
         configSsotHint: '所有 skill 实体都放在这里，各 Agent 目录只是指向它的软链。支持 ~ 开头。',
@@ -140,7 +139,9 @@ window.__ModuleLoader__.load({
         gitHide: '收起改动',
         gitLoading: '正在读取改动…',
         gitLoadFailed: '读取改动失败：{error}',
-        gitUntrackedNote: '{n} 个未跟踪文件不出现在 diff 里',
+        gitUntrackedNote: '{n} 个是新文件：勾选会一起提交，但 diff 里看不到内容',
+        gitShowPatch: '查看 diff（+{ins} -{del}）',
+        gitHidePatch: '收起 diff（+{ins} -{del}）',
         gitTruncated: '改动过大，只显示了前面一段',
         gitMessage: '提交信息',
         gitCommitting: '提交并推送中…',
@@ -164,7 +165,6 @@ window.__ModuleLoader__.load({
         failed: 'Read failed: {error}',
         never: 'Never',
         allNormal: 'Everything is normal',
-        allClean: 'All three hosts are consistent',
         settingsTitle: 'Skill sync',
         configSsot: 'Skills directory (single source)',
         configSsotHint: 'Every skill entity lives here; agent directories only link to it. ~ is allowed.',
@@ -271,7 +271,9 @@ window.__ModuleLoader__.load({
         gitHide: 'Hide changes',
         gitLoading: 'Reading changes…',
         gitLoadFailed: 'Could not read changes: {error}',
-        gitUntrackedNote: '{n} untracked file(s) are not part of the diff',
+        gitUntrackedNote: '{n} are new files: checking them commits them, but the diff shows no content',
+        gitShowPatch: 'Show diff (+{ins} -{del})',
+        gitHidePatch: 'Hide diff (+{ins} -{del})',
         gitTruncated: 'Large diff; showing the beginning only',
         gitMessage: 'Commit message',
         gitCommitting: 'Committing and pushing…',
@@ -349,7 +351,6 @@ window.__ModuleLoader__.load({
 .skss-summary[data-tone=clean]{color:var(--dsw-alias-state-success-primary)}
 .skss-header-spacer{flex:1 1 auto}
 .skss-meta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);word-break:break-all}
-.skss-clean{font-size:12px;color:var(--dsw-alias-state-success-primary)}
 .skss-refresh{flex:0 0 auto;height:26px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
 .skss-refresh:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .skss-refresh:disabled{opacity:.5;cursor:default}
@@ -873,6 +874,8 @@ window.__ModuleLoader__.load({
       const [diff, setDiff] = useState(null)
       const [selected, setSelected] = useState([])
       const [message, setMessage] = useState('')
+      // 展开「查看改动」时 diff 默认就是开着的：点开它多半就是为了看改了什么。
+      const [patchOpen, setPatchOpen] = useState(true)
 
       const load = useCallback(() => {
         setPhase('loading')
@@ -888,13 +891,27 @@ window.__ModuleLoader__.load({
         })
       }, [])
 
-      // 展开状态由状态条持有，所以这里只负责「第一次展开时把工作树读一遍」。
+      // 展开状态由状态条持有：每次展开都重新读一遍工作树，收起时把标记复位，
+      // 否则收起再展开会拿着上一轮的旧改动去提交。
+      const loadedForOpen = useRef(false)
       useEffect(() => {
-        if (open && phase === 'idle') load()
-      }, [open, phase, load])
+        if (!open) {
+          loadedForOpen.current = false
+          return
+        }
+        if (!loadedForOpen.current) {
+          loadedForOpen.current = true
+          load()
+        }
+      }, [open, load])
+
+      // 收起时整块不渲染：只靠 open 控制是否发请求是不够的，phase 已经是 ready 的话
+      // 内容会一直挂在那里，「收起改动」按了等于没按。
+      if (!open) return null
 
       const files = diff?.files ?? []
       const chosen = files.filter((file) => selected.includes(file.path))
+      const hasPatch = typeof diff?.patch === 'string' && diff.patch !== ''
       const disabled = busy !== ''
       // 提交和推送是一个动作：没有 upstream 或 detached 时先别提交，否则提交完卡在本地推不出去。
       const noUpstream = git?.detached === true || git?.upstream === null
@@ -941,11 +958,20 @@ window.__ModuleLoader__.load({
           }, busy === 'commit' ? t('gitCommitting') : t('gitCommitAndPush'))))
         if (noUpstream) body.push(h('span', { key: 'upstream', className: 'skss-git-note' }, t('gitNoUpstream')))
         if (chosen.length === 0) body.push(h('span', { key: 'none', className: 'skss-git-note' }, t('gitNoSelection')))
-        if (typeof diff.patch === 'string' && diff.patch !== '') {
-          body.push(h('pre', { key: 'patch', className: 'skss-git-patch' }, diff.patch))
-        }
-        if (diff.patchTruncated === true) body.push(h('span', { key: 'truncated', className: 'skss-git-note' }, t('gitTruncated')))
         body.push(h('span', { key: 'staged', className: 'skss-git-note' }, t('gitStagedNote')))
+        if (hasPatch) {
+          body.push(h('div', { key: 'patch-toggle', className: 'skss-git-actions' },
+            h('button', {
+              type: 'button',
+              className: 'skss-fresh-btn',
+              'aria-expanded': patchOpen,
+              onClick: () => setPatchOpen((prev) => !prev),
+            }, interpolate(t(patchOpen ? 'gitHidePatch' : 'gitShowPatch'), { ins: diff.insertions ?? 0, del: diff.deletions ?? 0 }))))
+          if (patchOpen) {
+            body.push(h('pre', { key: 'patch', className: 'skss-git-patch' }, diff.patch))
+            if (diff.patchTruncated === true) body.push(h('span', { key: 'truncated', className: 'skss-git-note' }, t('gitTruncated')))
+          }
+        }
       }
 
       return h('div', { className: 'skss-git' }, ...body)
@@ -983,7 +1009,6 @@ window.__ModuleLoader__.load({
               'aria-label': t('openSettings'),
               onClick: () => onNav('settings'),
             }, h(GearIcon))),
-          tone === 'clean' && data !== null ? h('div', { className: 'skss-clean' }, t('allClean')) : null,
           h('div', { className: 'skss-meta' }, `${t('ssot')}: ${data?.ssot?.path || '-'} · ${interpolate(t('entityCount'), { n: data?.ssot?.skills || 0 })}`),
           data === null ? null : h(FreshnessBar, {
             git: sync.git,
@@ -1009,8 +1034,11 @@ window.__ModuleLoader__.load({
                   : issues.map((issue) => h(IssueRow, { key: issue.key, issue, busy: snapshot.busy })))),
         h('div', { className: 'skss-footer' },
           // 没有可修的东西时不留一个整宽的禁用按钮：它除了占位什么都不做，还抢走视觉焦点。
-          fixableCount === 0
-            ? h('div', { className: 'skss-footer-empty' }, t('nothingToFix'))
+          // 干净态整个 footer 都不显示——列表里已经说了「当前没有需要处理的问题」，再说一遍是废话。
+          issues.length === 0 && data !== null
+            ? null
+            : fixableCount === 0
+              ? h('div', { className: 'skss-footer-empty' }, t('nothingToFix'))
             : h('button', {
                 type: 'button',
                 className: 'skss-primary',
