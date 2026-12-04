@@ -29,9 +29,6 @@ window.__ModuleLoader__.load({
         panelTitle: 'Skill 同步',
         guideDescription: '查看并处理三端 Skill 链接问题',
         settingsSection: 'Skill 同步',
-        entrySettings: '打开设置',
-        entryDismiss: '收起这行提示',
-        refresh: '刷新',
         scanning: '正在扫描…',
         failed: '读取失败：{error}',
         never: '从未',
@@ -139,7 +136,6 @@ window.__ModuleLoader__.load({
         syncHint: '落后时可以直接拉一次，用的是 --ff-only，工作树有改动会被拒绝。',
         freshDirtyHint: '需手动提交后才能恢复自动拉取：跟踪文件有未提交改动时，定时拉取会被拒绝。',
         freshAheadHint: '这些提交还没推上去：下次提交改动时会一并推送。',
-        gitChanges: '未提交改动 {n} 项',
         gitView: '查看改动',
         gitHide: '收起改动',
         gitLoading: '正在读取改动…',
@@ -164,9 +160,6 @@ window.__ModuleLoader__.load({
         panelTitle: 'Skill Sync',
         guideDescription: 'Review and fix Skill links across hosts',
         settingsSection: 'Skill Sync',
-        entrySettings: 'Open settings',
-        entryDismiss: 'Hide this hint',
-        refresh: 'Refresh',
         scanning: 'Scanning…',
         failed: 'Read failed: {error}',
         never: 'Never',
@@ -274,7 +267,6 @@ window.__ModuleLoader__.load({
         syncHint: 'Pulls with --ff-only; a dirty working tree is refused instead of merged.',
         freshDirtyHint: 'Commit to resume auto pull: the scheduled pull is refused while tracked files have uncommitted changes.',
         freshAheadHint: 'These commits are not pushed yet; the next commit sends them along.',
-        gitChanges: '{n} uncommitted change(s)',
         gitView: 'View changes',
         gitHide: 'Hide changes',
         gitLoading: 'Reading changes…',
@@ -348,11 +340,6 @@ window.__ModuleLoader__.load({
     const CSS = `
 .skss-shell{display:flex;flex-direction:column;height:100%;min-height:0}
 .skss-shell>.skss-root{flex:1 1 auto}
-.skss-entry{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin:10px 18px 0;padding:6px 8px 6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
-.skss-entry-link{flex:1 1 auto;min-width:0;padding:0;border:0;background:none;font:inherit;font-size:12px;font-weight:600;text-align:left;color:var(--dsw-alias-brand-primary,#4a6cf7);cursor:pointer}
-.skss-entry-link:hover{text-decoration:underline}
-.skss-entry-close{flex:0 0 auto;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:none;color:var(--dsw-alias-label-tertiary);font-size:14px;line-height:20px;cursor:pointer}
-.skss-entry-close:hover{background:var(--dsw-alias-bg-layer-2)}
 .skss-root{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;padding:16px 18px 14px;gap:12px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:18px}
 .skss-header{flex:0 0 auto;display:flex;flex-direction:column;gap:7px}
 .skss-header-top{display:flex;align-items:flex-start;gap:10px}
@@ -395,7 +382,7 @@ window.__ModuleLoader__.load({
 .skss-fresh{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-1);font-size:11px;line-height:16px}
 .skss-fresh-top{display:flex;align-items:center;gap:8px}
 .skss-fresh-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
-.skss-fresh-btn{margin-left:auto;flex-shrink:0;padding:0 6px;height:18px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);font-size:11px;cursor:pointer}
+.skss-fresh-btn{flex-shrink:0;padding:0 8px;height:22px;border-radius:5px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:20px;cursor:pointer}
 .skss-fresh-btn:hover:not(:disabled){border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}
 .skss-fresh-btn:disabled{opacity:.5;cursor:default}
 .skss-fresh-btn[data-primary="true"]{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}
@@ -404,10 +391,8 @@ window.__ModuleLoader__.load({
 .skss-fresh-text{color:var(--dsw-alias-label-secondary)}
 .skss-fresh[data-tone=warn] .skss-fresh-text{color:var(--dsw-alias-state-warn-primary)}
 .skss-fresh-commit{color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.skss-fresh-hint{color:var(--dsw-alias-label-quaternary)}
+.skss-fresh-hint{color:var(--dsw-alias-label-tertiary)}
 .skss-git{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-l1)}
-.skss-git-bar{display:flex;align-items:center;gap:6px;min-width:0}
-.skss-git-count{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}
 .skss-git-files{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto}
 .skss-git-file{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .skss-git-file input{margin:0;flex:0 0 auto;align-self:center}
@@ -416,8 +401,9 @@ window.__ModuleLoader__.load({
 .skss-git-patch{max-height:200px;overflow:auto;margin:0;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:15px;white-space:pre;color:var(--dsw-alias-label-secondary)}
 .skss-git-input{width:100%;box-sizing:border-box;height:26px;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px}
 .skss-git-input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}
-.skss-git-actions{display:flex;gap:6px}.skss-git-actions .skss-fresh-btn{margin-left:0;height:22px;padding:0 10px}
-.skss-git-note{color:var(--dsw-alias-label-quaternary);font-size:11px;line-height:15px;word-break:break-word}
+.skss-git-actions{display:flex;gap:6px}
+.skss-git-note{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px;word-break:break-word}
+.skss-footer-empty{font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary)}
 .skss-footer-meta{display:flex;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px;word-break:break-word}
 .skss-chip{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1;cursor:pointer;white-space:nowrap}
 .skss-chip:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
@@ -448,7 +434,7 @@ window.__ModuleLoader__.load({
 .skss-icon-btn svg{display:block}
 .skss-settings-head{display:flex;align-items:center;gap:8px}
 .skss-settings-title{font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary)}
-@media (max-width:420px){.skss-root{padding-left:12px;padding-right:12px}.skss-issue{align-items:flex-start;flex-wrap:wrap}.skss-action{margin-left:auto}.skss-footer-meta{flex-direction:column;gap:1px}}
+@media (max-width:420px){.skss-root{padding-left:12px;padding-right:12px}.skss-footer-meta{flex-direction:column;gap:1px}}
 `
 
     let appCtx = null
@@ -818,8 +804,14 @@ window.__ModuleLoader__.load({
       return { key: 'freshUpToDate', tone: 'success', vars: {} }
     }
 
-    /** 只在确实落后时才出现「立即同步」：能拉就拉，不能拉的时候按钮没有意义。 */
+    /**
+     * 状态条：主行是结论和这一行能做的动作，解释和细节放下面。
+     * 「查看改动」和「检查更新」排在同一条动作轴上，不再各自待在自己的小块里。
+     * 只在确实落后时才出现「立即同步」：能拉就拉，不能拉的时候按钮没有意义。
+     */
     function FreshnessBar({ git, sync, fetching, syncing, busy, onCheck, onSync, onCommit }) {
+      // hooks 不能放在后面的提前 return 之后，否则 git 从空变有时 hook 顺序会变。
+      const [changesOpen, setChangesOpen] = useState(false)
       const fresh = freshnessOf(git)
       if (fresh === null) return null
       const fetch = sync?.fetch ?? null
@@ -851,23 +843,31 @@ window.__ModuleLoader__.load({
               className: 'skss-fresh-btn',
               disabled: working,
               onClick: () => { void onCheck() },
-            }, fetching ? t('checking') : t('checkRemote')))),
+            }, fetching ? t('checking') : t('checkRemote')),
+            dirty
+              ? h('button', {
+                  type: 'button',
+                  className: 'skss-fresh-btn',
+                  'aria-expanded': changesOpen,
+                  disabled: busy !== '',
+                  onClick: () => { setChangesOpen((prev) => !prev) },
+                }, changesOpen ? t('gitHide') : t('gitView'))
+              : null)),
         git.lastCommit !== null && git.lastCommit !== undefined
           ? h('span', { className: 'skss-fresh-commit' }, `${git.lastCommit.short} · ${git.lastCommit.subject}`)
           : null,
         canSync ? h('span', { className: 'skss-fresh-hint' }, t('syncHint')) : null,
         dirty ? h('span', { className: 'skss-fresh-hint' }, t('freshDirtyHint')) : null,
         aheadLocal && !dirty ? h('span', { className: 'skss-fresh-hint' }, t('freshAheadHint')) : null,
-        dirty ? h(GitChanges, { git, busy, onCommit }) : null,
-        h('span', { className: 'skss-fresh-hint' }, hint))
+        h('span', { className: 'skss-fresh-hint' }, hint),
+        dirty ? h(GitChanges, { git, busy, onCommit, open: changesOpen }) : null)
     }
 
     /**
      * 未提交改动：看 diff、勾文件、改提交信息，提交并推送。
      * 收起时不发请求——轮询每 30 秒一次，没必要每轮都读一遍工作树。
      */
-    function GitChanges({ git, busy, onCommit }) {
-      const [open, setOpen] = useState(false)
+    function GitChanges({ git, busy, onCommit, open }) {
       const [phase, setPhase] = useState('idle')
       const [failure, setFailure] = useState('')
       const [diff, setDiff] = useState(null)
@@ -888,11 +888,10 @@ window.__ModuleLoader__.load({
         })
       }, [])
 
-      const toggle = () => {
-        const next = !open
-        setOpen(next)
-        if (next && phase === 'idle') load()
-      }
+      // 展开状态由状态条持有，所以这里只负责「第一次展开时把工作树读一遍」。
+      useEffect(() => {
+        if (open && phase === 'idle') load()
+      }, [open, phase, load])
 
       const files = diff?.files ?? []
       const chosen = files.filter((file) => selected.includes(file.path))
@@ -949,12 +948,7 @@ window.__ModuleLoader__.load({
         body.push(h('span', { key: 'staged', className: 'skss-git-note' }, t('gitStagedNote')))
       }
 
-      return h('div', { className: 'skss-git' },
-        h('div', { className: 'skss-git-bar' },
-          h('span', { className: 'skss-git-count' }, interpolate(t('gitChanges'), { n: git?.changes?.length ?? files.length })),
-          h('button', { type: 'button', className: 'skss-fresh-btn', disabled, onClick: toggle },
-            open ? t('gitHide') : t('gitView'))),
-        ...body)
+      return h('div', { className: 'skss-git' }, ...body)
     }
 
     function Panel({ view = 'issues', onNav = () => {} }) {
@@ -982,12 +976,6 @@ window.__ModuleLoader__.load({
           h('div', { className: 'skss-header-top' },
             h('div', { className: 'skss-summary', 'data-tone': headlineTone }, headline),
             h('span', { className: 'skss-header-spacer' }),
-            h('button', {
-              type: 'button',
-              className: 'skss-refresh',
-              disabled: snapshot.busy !== '' || snapshot.fetching,
-              onClick: () => { void store.refreshRemote() },
-            }, snapshot.fetching ? t('checking') : t('refresh')),
             h('button', {
               type: 'button',
               className: 'skss-icon-btn',
@@ -1020,14 +1008,15 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'skss-empty' }, t('noIssues'))
                   : issues.map((issue) => h(IssueRow, { key: issue.key, issue, busy: snapshot.busy })))),
         h('div', { className: 'skss-footer' },
-          h('button', {
-            type: 'button',
-            className: 'skss-primary',
-            disabled: snapshot.busy !== '' || fixableCount === 0,
-            onClick: store.applyAll,
-          }, snapshot.busy === 'all'
-            ? t('applying')
-            : (fixableCount === 0 ? t('nothingToFix') : interpolate(t('applyFixable'), { n: fixableCount }))),
+          // 没有可修的东西时不留一个整宽的禁用按钮：它除了占位什么都不做，还抢走视觉焦点。
+          fixableCount === 0
+            ? h('div', { className: 'skss-footer-empty' }, t('nothingToFix'))
+            : h('button', {
+                type: 'button',
+                className: 'skss-primary',
+                disabled: snapshot.busy !== '',
+                onClick: store.applyAll,
+              }, snapshot.busy === 'all' ? t('applying') : interpolate(t('applyFixable'), { n: fixableCount })),
           h('div', { className: 'skss-footer-meta' },
             h('span', null, interpolate(t('lastSync'), { value: formatLastSync(data) })),
             h('span', null, interpolate(t('autoSync'), { value: autoValue })))))
@@ -1093,28 +1082,6 @@ window.__ModuleLoader__.load({
      * 这里的表单状态是本地草稿：只有点「保存」才写盘，改一半关掉不会污染现有配置。
      * 路径允许写 ~，保存时后端展开成绝对路径再回写，换台机器也能用。
      */
-    /**
-     * 侧边栏那份设置收在「右上角齿轮」后面，很多人找不到，所以每次打开面板在顶部放一行直达链接；
-     * collapsed 由本组件维护，点过一次就把这行收起来。
-     */
-    function SettingsEntry({ onOpen }) {
-      const [collapsed, setCollapsed] = useState(false)
-      if (collapsed) return null
-      return h('div', { className: 'skss-entry' },
-        h('button', {
-          type: 'button',
-          className: 'skss-entry-link',
-          onClick: () => { setCollapsed(true); onOpen() },
-        }, t('entrySettings')),
-        h('button', {
-          type: 'button',
-          className: 'skss-entry-close',
-          title: t('entryDismiss'),
-          'aria-label': t('entryDismiss'),
-          onClick: () => setCollapsed(true),
-        }, '×'))
-    }
-
     function SettingsBody({ onBack = () => {}, configUrl = CONFIG_URL, initialConfig = null }) {
       const [draft, setDraft] = useState(null)
       const [phase, setPhase] = useState('loading')
@@ -1491,10 +1458,7 @@ window.__ModuleLoader__.load({
       if (view === 'settings') {
         return h(SettingsError, null, h(SettingsBody, { onBack: () => setView('issues'), ...(settingsPreview || {}) }))
       }
-      const key = `${view}-entry`
-      return h('div', { className: 'skss-shell' },
-        h(SettingsEntry, { key, onOpen: () => setView('settings') }),
-        h(Panel, { view, onNav: setView }))
+      return h('div', { className: 'skss-shell' }, h(Panel, { view, onNav: setView }))
     }
 
     return {
