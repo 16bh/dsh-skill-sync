@@ -72,6 +72,8 @@ window.__ModuleLoader__.load({
         summaryWarnings: '{n} 个提醒待处理',
         ssot: 'SSOT',
         entityCount: '{n} 个实体',
+        branch: '分支',
+        detachedHead: '游离 HEAD',
         issueList: '问题列表',
         noIssues: '当前没有需要处理的问题',
         ignoredLine: '已忽略 {n} 条：{names}',
@@ -204,6 +206,8 @@ window.__ModuleLoader__.load({
         summaryWarnings: '{n} warnings need attention',
         ssot: 'SSOT',
         entityCount: '{n} entities',
+        branch: 'Branch',
+        detachedHead: 'detached HEAD',
         issueList: 'Issues',
         noIssues: 'No issues need attention',
         ignoredLine: 'Ignored {n}: {names}',
@@ -992,6 +996,9 @@ window.__ModuleLoader__.load({
         : summary
       const headlineTone = data === null && snapshot.phase === 'error' ? 'high' : tone
       const sync = data?.sync || {}
+      // 分支跟着 SSOT 一起露出来：同步/提交都落在当前分支上，看不到分支就不知道自己在哪。
+      // 不是 git 仓库时 git.branch 为 null，这时整段都不显示，别留一个「分支: -」。
+      const branchLabel = sync.git?.detached === true ? t('detachedHead') : (sync.git?.branch ?? null)
       const autoValue = sync.enabled ? interpolate(t('autoEnabled'), { n: sync.intervalMinutes }) : t('autoDisabled')
       const notices = []
       if (snapshot.error !== '') notices.push(h('div', { key: 'error', className: 'skss-note', 'data-tone': 'error', role: 'alert' }, interpolate(t(snapshot.errorKind === 'action' ? 'applyFailed' : 'failed'), { error: snapshot.error })))
@@ -1009,7 +1016,11 @@ window.__ModuleLoader__.load({
               'aria-label': t('openSettings'),
               onClick: () => onNav('settings'),
             }, h(GearIcon))),
-          h('div', { className: 'skss-meta' }, `${t('ssot')}: ${data?.ssot?.path || '-'} · ${interpolate(t('entityCount'), { n: data?.ssot?.skills || 0 })}`),
+          h('div', { className: 'skss-meta' }, [
+          `${t('ssot')}: ${data?.ssot?.path || '-'}`,
+          branchLabel === null ? null : `${t('branch')}: ${branchLabel}`,
+          interpolate(t('entityCount'), { n: data?.ssot?.skills || 0 }),
+        ].filter((part) => part !== null).join(' · ')),
           data === null ? null : h(FreshnessBar, {
             git: sync.git,
             sync,
