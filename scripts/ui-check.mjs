@@ -153,15 +153,14 @@ async function run({ chromium, baseUrl, shots }) {
     record('面板有内容', panelText.length > 10, `${panelText.length} 字`)
     record('无页面异常', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
 
-    const gear = page.locator('.skss-icon-btn').last()
-    if (await gear.count() > 0) {
-      await gear.click()
-      await page.waitForTimeout(1500)
-      const settingsVisible = await page.locator('.skss-settings, .skss-root').first().isVisible().catch(() => false)
-      record('切到设置视图', settingsVisible)
-      if (shots) await page.screenshot({ path: path.join(OUT_DIR, '02-settings.png') })
-    } else {
-      record('设置按钮存在', false, '未找到 .skss-icon-btn')
+    for (const [name, heading, shot] of [
+      [/^Git (仓库|repository)$/, /分支状态|Branch status|未检测到 Git|No Git repository/, '02-git.png'],
+      [/^设置$|^Settings$/, /同步设置|Sync settings/, '03-settings.png'],
+    ]) {
+      await root.getByRole('tab', { name }).click()
+      await root.getByText(heading).first().waitFor({ state: 'visible' })
+      record('切到页签', true, await root.getByRole('tab', { selected: true }).innerText())
+      if (shots) await page.screenshot({ path: path.join(OUT_DIR, shot) })
     }
   } finally {
     await browser.close()

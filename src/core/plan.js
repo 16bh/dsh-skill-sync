@@ -229,9 +229,14 @@ export async function composePlan({ config, scanResult, kind = 'links', params =
  */
 export async function buildPlan(args) {
   const plan = await composePlan(args);
-  const { approvalToken, ...record } = plan;
-  await writeJsonAtomic(planFile(args.config.stateDir, plan.planId), record);
+  await savePlan(args.config.stateDir, plan);
   return plan;
+}
+
+export async function savePlan(stateDir, plan) {
+  const { approvalToken, ...record } = plan;
+  await writeJsonAtomic(planFile(stateDir, plan.planId), record);
+  return record;
 }
 
 function summarize(ops, skip, blockers) {

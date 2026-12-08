@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { readlink } from 'node:fs/promises';
+import { readlink, symlink } from 'node:fs/promises';
 
 import { createConfigLoader, createPanelService } from '../host/routes.js';
 import { buildWriteFixture } from './fixture.js';
@@ -115,4 +115,16 @@ test('面板 apply：带 name+host 的 links 只动这一条，其余保持原�
   assert.deepEqual(pendingAfter, expected, '除被修的那一条外，其他差异必须原样保留');
 
   await assert.rejects(() => readlink(path.join(claude, 'beta')), 'claude 上的 beta 不应被顺手创建');
+});
+
+test('面板 apply：预览后链接现场改变时要求重新预览', async () => {
+  const { config, codex, ssot } = await buildWriteFixture();
+  const service = serviceFor(config);
+  const params = { kind: 'links', host: 'codex', name: 'beta' };
+  const preview = await service.plan(params);
+  assert.equal(preview.ops.length, 1);
+  await symlink(path.join(ssot, 'beta'), path.join(codex, 'beta'));
+  await assert.rejects(() => service.apply({ ...params, confirm: true, previewDigest: preview.previewDigest }),
+    (error) => error.code === 'PLAN_STALE');
+  assert.equal(await readlink(path.join(codex, 'beta')), path.join(ssot, 'beta'));
 });

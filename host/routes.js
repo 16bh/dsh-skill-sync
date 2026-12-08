@@ -6,7 +6,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { defaultConfig, loadConfigFile, validateConfig, expandHome, toConfigFile, KNOWN_HOSTS } from '../src/core/config.js';
 import { scan } from '../src/core/scan.js';
-import { buildPlan, composePlan, loadPlan, PLAN_KINDS } from '../src/core/plan.js';
+import { composePlan, computeDigest, savePlan, PLAN_KINDS } from '../src/core/plan.js';
 import { applyPlan } from '../src/core/apply.js';
 import { readLedger } from '../src/core/ledger.js';
 import { describeSync } from '../src/core/sync.js';
@@ -91,6 +91,10 @@ function requireConfig(validated) {
   return validated.config;
 }
 
+function previewDigest(plan) {
+  return computeDigest([plan.ssot, plan.digest, plan.ops]);
+}
+
 export function createPanelService({ loadValidated, scheduler = null, pluginConfig = null }) {
   const withConfig = async (fn) => {
     const config = requireConfig(await loadValidated());
@@ -131,7 +135,7 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
       // 只读时告诉用户该去哪个文件改，以及 CLI 该怎么指到这份配置。
       defaultFile: expandHome(DEFAULT_CONFIG_PATH),
       config: toConfigFile(config),
-      knownHosts: KNOWN_HOSTS.map((host) => ({ id: host.id, label: host.label, path: host.path })),
+      knownHosts: KNOWN_HOSTS,
     };
   }
 
@@ -235,9 +239,10 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
         kind: plan.kind,
         params: plan.params,
         summary: plan.summary,
-        ops: plan.ops.slice(0, MAX_OPS),
+        ops: query.full === '1' ? plan.ops : plan.ops.slice(0, MAX_OPS),
         blockers: plan.blockers.slice(0, 20),
-        opsOmitted: Math.max(0, plan.ops.length - MAX_OPS),
+        opsOmitted: query.full === '1' ? 0 : Math.max(0, plan.ops.length - MAX_OPS),
+        previewDigest: previewDigest(plan),
         preview: true,
       };
     }),
@@ -253,7 +258,7 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
       const kind = typeof body.kind === 'string' && PLAN_KINDS.includes(body.kind) ? body.kind : 'links';
       const ledger = await readLedger(config.stateDir);
       const scanResult = await scan(config, { ledger });
-      const plan = await buildPlan({
+      const plan = await composePlan({
         config,
         scanResult,
         kind,
@@ -268,10 +273,13 @@ export function createPanelService({ loadValidated, scheduler = null, pluginConf
         error.code = 'BLOCKED';
         throw error;
       }
+      if (body.previewDigest !== undefined && body.previewDigest !== previewDigest(plan)) {
+        throw Object.assign(new Error('The operation list changed after preview.'), { code: 'PLAN_STALE' });
+      }
       if (plan.ops.length === 0) {
         return { ok: true, planId: plan.planId, kind, applied: 0, journal: [], backups: [], managed: 0, noop: true };
       }
-      const record = await loadPlan(config.stateDir, plan.planId);
+      const record = await savePlan(config.stateDir, plan);
       const outcome = await applyPlan({ config, planRecord: record, token: plan.approvalToken });
       return {
         ok: true,
@@ -383,7 +391,8 @@ export function registerRoute(ctx, service) {
           send(res, 404, { error: 'not-found' });
         }
       } catch (error) {
-        send(res, 500, { error: error instanceof Error ? error.message : String(error) });
+        const stale = error?.code === 'PLAN_STALE';
+        send(res, stale ? 409 : 500, { error: error instanceof Error ? error.message : String(error), ...(stale ? { code: error.code } : {}) });
       }
     },
   }), 'dsh-skill-sync: panel route');
